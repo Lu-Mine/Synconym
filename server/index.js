@@ -9,6 +9,7 @@ import { RoomManager } from './rooms.js';
 import { createSecurityPolicy } from './security.js';
 import { normalizeDeviceProfile, decideAdoption, collectDeviceLinks, collectDeviceKeys } from './identity.js';
 import { modeCapacity } from './rules.js';
+import { BLITZ_PHASES } from './blitz.js';
 import { loadConfig } from './config.js';
 import { createMockControls } from './mock.js';
 import { createOidcController } from './oidc.js';
@@ -112,7 +113,7 @@ export function createSynconymServer({
         if (request.method !== 'GET') { response.writeHead(405, { Allow: 'GET' }); response.end(JSON.stringify({ error: '请求方法不支持' })); return; }
         const playing = new Set();
         for (const room of selectedManager.rooms.values()) {
-          if (!['countdown', 'writing', 'voting', 'prepare', 'breakVote', 'lvIntro', 'lvPlay', 'lvScore'].includes(room.phase)) continue;
+          if (!['countdown', 'writing', 'voting', 'prepare', 'breakVote', 'lvIntro', 'lvPlay', 'lvScore', ...BLITZ_PHASES].includes(room.phase)) continue;
           for (const player of room.players) if (player.connected) playing.add(player.uid);
         }
         response.writeHead(200);
