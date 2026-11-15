@@ -4402,6 +4402,8 @@ body.has-insane-gl[data-insane]::before { display: none; }
   /* 房间模式行复用狂意页同一套字标动效，只是不等 hover、常驻播放。 */
   .livonym-mode .live-char { animation: live-type 2.4s calc(var(--i) * 140ms) infinite; }
   .livonym-mode .live-i::before { animation: live-dot 1.2s ease-in-out infinite; }
+  .livonym-mode .wm-blitz { animation: blitz-dash .32s ease-in-out infinite alternate; }
+  .livonym-mode .bz-trails { animation: blitz-trails .4s linear infinite; }
 
   .insane-card--impostor:is(:hover, :has(.insane-card-row:focus-visible), :has(.insane-details[open])) {
     --orb-b-motion: translateX(2px);
@@ -6405,3 +6407,40 @@ body:has(.match-detail-page[data-mode="livonym"]) .livonym-secret {
   :is(.insane-preview, .insane-how-dialog) .story-demo .stage-room { font-size: 10px; }
   :is(.insane-preview, .insane-how-dialog) .story-demo .stage-room .icon { width: 11px; height: 11px; }
 }
+
+/* 极速闪电（Blitz）：大厅规则行、局内 8 秒进度条与窄屏顺序 */
+/* 极速闪电（Blitz）大厅规则行与局内 8 秒进度条 */
+.setting-row-rules { align-items: flex-start; }
+.blitz-rules-note { max-width: 100%; text-align: right; line-height: 1.45; }
+.blitz-rules-note .setting-value-text { white-space: normal; overflow-wrap: anywhere; }
+.blitz-page .writing-stage { overflow: hidden; }
+.blitz-timer-bar {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 4px;
+  background: color-mix(in srgb, var(--mode-a, #f9d483) 14%, transparent);
+  overflow: hidden;
+  pointer-events: none;
+}
+.blitz-timer-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, var(--mode-a, #f9d483), var(--mode-b, #ff9f8d));
+  transform-origin: left center;
+  transform: scaleX(var(--blitz-progress, 1));
+  transition: transform 100ms linear;
+}
+.blitz-timer-bar.is-urgent .blitz-timer-fill {
+  background: linear-gradient(90deg, #ff9f8d, #f9d483);
+}
+.blitz-page :is(.blitz-word-form, .blitz-reveal-block) { order: 1; }
+.blitz-page #previous-words { order: 2; }
+.blitz-page .game-status-block { order: 3; }
+@media (min-width: 1000px) {
+  .blitz-page :is(.blitz-word-form, .blitz-reveal-block, #previous-words, .game-status-block) { order: unset; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .blitz-timer-fill { transition: none; }
+}
+

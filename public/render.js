@@ -117,7 +117,7 @@ export function segmented(name, value, options, disabled = false, extra = '') {
 }
 
 const SETTING_VALUE_TEXT = {
-  mode: (settings) => (settings.mode === 'theme' ? '主题' : settings.mode === 'livonym' ? '即时竞猜' : '自由'),
+  mode: (settings) => (settings.mode === 'theme' ? '主题' : settings.mode === 'livonym' ? '即时竞猜' : settings.mode === 'blitz' ? '极速闪电' : '自由'),
   maxRounds: (settings) => `${settings.maxRounds} 轮`,
   writeSeconds: (settings) => `${settings.writeSeconds} 秒`,
   prepareSeconds: (settings) => `${settings.prepareSeconds} 秒`,
@@ -159,9 +159,12 @@ export function settingsMarkup(settings, editable, showInsane = false) {
   const insaneEntry = showInsane ? '<a class="insane-portal" href="?insane" data-action="open-insane" aria-label="进入狂意模式"><span>INSANE</span></a>' : '';
   // 即时竞猜用描述时限与每人轮数，经典写词设置不参与流程，不再展示
   const livonym = settings.mode === 'livonym';
+  const blitz = settings.mode === 'blitz';
   const modeControl = livonym
     ? `<span class="livonym-mode" role="img" aria-label="即时竞猜">${modeWordmarkMarkup('livonym')}</span>`
-    : control('mode', 'segmented', segmented('mode', settings.mode, [{ value: 'free', label: '自由' }, { value: 'theme', label: '主题' }], false, insaneEntry));
+    : blitz
+      ? `<span class="livonym-mode" role="img" aria-label="极速闪电">${modeWordmarkMarkup('blitz')}</span>`
+      : control('mode', 'segmented', segmented('mode', settings.mode, [{ value: 'free', label: '自由' }, { value: 'theme', label: '主题' }], false, insaneEntry));
   return `<section class="settings" data-editable="${editable}" data-mode="${escapeHtml(settings.mode)}" aria-label="房间设置">
     <div class="setting-row">
       <span class="mode-label"><span class="setting-label">模式</span><span class="theme-setting-hint" data-theme-setting-hint ${settings.mode === 'theme' ? '' : 'hidden'}>开始后随机抽取主题。</span></span>
@@ -174,6 +177,9 @@ export function settingsMarkup(settings, editable, showInsane = false) {
     <div class="setting-row">
       <span class="setting-label">每人轮数</span>
       ${control('roundsPerPlayer', 'segmented', segmented('roundsPerPlayer', settings.roundsPerPlayer, [1, 2].map((value) => ({ value, label: `${value} 轮` }))))}
+    </div>` : blitz ? `<div class="setting-row setting-row-rules">
+      <span class="setting-label">规则</span>
+      <span class="setting-value blitz-rules-note"><span class="setting-value-text">固定 2 人 · 每轮 8 秒 · 公示 3 秒 · 无轮次上限</span></span>
     </div>` : `<div class="setting-row">
       ${editable ? '<label class="setting-label" for="rounds">轮次上限</label>' : '<span class="setting-label">轮次上限</span>'}
       ${control('maxRounds', 'stepper', `<div class="stepper" role="group" aria-label="轮次上限">
@@ -514,9 +520,25 @@ function storyDemo(className, scene, markup) {
   return `<div class="story-demo ${className}" data-demo="${scene}" data-story-demo aria-hidden="true" inert>${markup}</div>`;
 }
 
+const BLITZ_STEPS = [
+  ['bzPlay', '写词', 'pen-line'],
+  ['bzReveal', '揭晓', 'sparkles']
+];
+
+function renderStageSteps(steps, phase) {
+  return steps
+    .map(([step, label, glyph]) => `<span class="stage-step${phase === step ? ' is-current' : ''}"${phase === step ? ' aria-current="step"' : ''}>${icon(glyph)}<span class="stage-step-label">${label}</span></span>`)
+    .join('<span class="stage-step-divider" aria-hidden="true">·</span>');
+}
+
 export function stageProgressMarkup(phase) {
   if (['lvIntro', 'lvPlay', 'lvScore'].includes(phase)) return livonymStepsMarkup(phase);
-  return [['writing', '写词', 'pen-line'], ['voting', '投票', 'check'], [phase === 'breakVote' ? 'breakVote' : 'prepare', phase === 'breakVote' ? '崩局投票' : '准备', 'play']].map(([step, label, glyph]) => `<span class="stage-step${phase === step ? ' is-current' : ''}"${phase === step ? ' aria-current="step"' : ''}>${icon(glyph)}<span class="stage-step-label">${label}</span></span>`).join('<span class="stage-step-divider" aria-hidden="true">·</span>');
+  if (['bzPlay', 'bzReveal'].includes(phase)) return renderStageSteps(BLITZ_STEPS, phase);
+  return renderStageSteps([
+    ['writing', '写词', 'pen-line'],
+    ['voting', '投票', 'check'],
+    [phase === 'breakVote' ? 'breakVote' : 'prepare', phase === 'breakVote' ? '崩局投票' : '准备', 'play']
+  ], phase);
 }
 
 // 对局倒计时同款计时器，每一位数字是一条可滚动的 0–9 数字带
@@ -1041,20 +1063,7 @@ export function writingMarkup(state, ui = {}) {
   const words = phase === 'writing' ? previousRound?.words || {} : room.words || room.history?.at(-1)?.words || {};
   const marks = phase === 'writing' ? previousRound?.marks || {} : room.marks || room.history?.at(-1)?.marks || {};
   const keys = phase === 'writing' ? previousRound?.wordKeys : room.wordKeys || room.history?.at(-1)?.wordKeys;
-  const validKeys = players.map((player) => {
-    const word = words[player.uid];
-    if (marks[player.uid] === 'empty' || marks[player.uid] === 'invalid' || typeof word !== 'string' || !word) return null;
-    return keys?.[player.uid] ?? word.normalize('NFC').replace(/[！-～]/g, (char) => String.fromCharCode(char.charCodeAt(0) - 0xFEE0)).replace(/\s/gu, '').toLowerCase();
-  });
-  const counts = new Map();
-  for (const key of validKeys) if (key) counts.set(key, (counts.get(key) || 0) + 1);
-  const allMatch = players.length > 1 && validKeys.every((key) => key && key === validKeys[0]);
-  const wordCards = players.map((player, index) => {
-    const mark = marks[player.uid];
-    const value = mark === 'invalid' ? '[非法答案]' : mark === 'empty' ? '[未提交]' : (typeof words[player.uid] === 'string' && words[player.uid] ? words[player.uid] : '[未提交]');
-    const duplicate = !allMatch && validKeys[index] && counts.get(validKeys[index]) > 1;
-    return wordCardMarkup(player, value, duplicate);
-  }).join('');
+  const wordCards = wordCardsMarkup(players, words, marks, keys);
   const statuses = players.map((player) => {
     const mine = player.uid === uid;
     const complete = phase === 'writing' ? (player.submitted || (mine && ui.submitted)) : phase === 'voting' ? (player.voted || (mine && ui.voted)) : phase === 'breakVote' ? (player.breakVoted || (mine && ui.voted)) : (player.ready || (mine && ui.ready));
@@ -1087,6 +1096,79 @@ export function writingMarkup(state, ui = {}) {
     ${phase === 'voting' ? `<div class="game-actions"><button class="button primary" type="button" data-action="vote-yes" ${voted ? 'disabled' : ''}><span>是</span>${icon('check')}</button><button class="button secondary" type="button" data-action="vote-no" ${voted ? 'disabled' : ''}><span>否</span>${icon('x')}</button></div><p class="game-hint game-center">${voted ? '已投票，等待揭晓' : '投票期间不会显示其他人的选择'}</p>` : ''}
     ${phase === 'prepare' ? `<button class="button primary game-wide" type="button" data-action="game-ready" ${ready ? 'disabled' : ''}><span>${ready ? '已准备，等待其他玩家' : '准备下一轮'}</span>${icon('check')}</button>` : ''}
     ${phase === 'breakVote' ? `<div class="game-actions"><button class="button primary" type="button" data-action="break-no" ${voted ? 'disabled' : ''}>${icon('arrow-right')}<span>下一轮</span></button><button class="button primary" type="button" data-action="break-yes" ${voted ? 'disabled' : ''}><span>玩崩了</span>${icon('x')}</button></div><p class="game-hint game-center">${voted ? '已选择，结果确定或倒计时结束后揭晓' : '选择提交后不可更改；结果确定后提前结束'}</p>` : ''}
+    </div>
+  </div>`;
+}
+
+function wordCardsMarkup(players, words = {}, marks = {}, keys = null) {
+  const validKeys = players.map((player) => {
+    const word = words[player.uid];
+    if (marks[player.uid] === 'empty' || marks[player.uid] === 'invalid' || typeof word !== 'string' || !word) return null;
+    return keys?.[player.uid] ?? word.normalize('NFC').replace(/[！-～]/g, (char) => String.fromCharCode(char.charCodeAt(0) - 0xFEE0)).replace(/\s/gu, '').toLowerCase();
+  });
+  const counts = new Map();
+  for (const key of validKeys) if (key) counts.set(key, (counts.get(key) || 0) + 1);
+  const allMatch = players.length > 1 && validKeys.every((key) => key && key === validKeys[0]);
+  return players.map((player, index) => {
+    const mark = marks[player.uid];
+    const value = mark === 'invalid' ? '[非法答案]' : mark === 'empty' ? '[未提交]' : (typeof words[player.uid] === 'string' && words[player.uid] ? words[player.uid] : '[未提交]');
+    const duplicate = !allMatch && validKeys[index] && counts.get(validKeys[index]) > 1;
+    return wordCardMarkup(player, value, duplicate);
+  }).join('');
+}
+
+export function blitzMarkup(state, ui = {}) {
+  const { room = {}, uid } = state;
+  const players = Array.isArray(room.players) ? room.players : [];
+  const phase = room.phase;
+  const writeSeconds = Number(room.blitz?.writeSeconds) || 8;
+  const revealSeconds = Number(room.blitz?.revealSeconds) || 3;
+  const pathAvailable = room.round > 2 || (room.round === 2 && phase !== 'bzPlay');
+  const pathButton = pathAvailable ? `<button class="path-open" type="button" data-action="open-path">${icon('route')}<span>思考路径</span></button>` : '';
+  const stageProgress = stageProgressMarkup(phase);
+  const previousRound = phase === 'bzPlay' && Array.isArray(room.history) ? room.history.find((record) => record.n === room.round - 1) : null;
+  const words = phase === 'bzPlay' ? previousRound?.words || {} : room.words || room.history?.at(-1)?.words || {};
+  const marks = phase === 'bzPlay' ? previousRound?.marks || {} : room.marks || room.history?.at(-1)?.marks || {};
+  const keys = phase === 'bzPlay' ? previousRound?.wordKeys : room.wordKeys || room.history?.at(-1)?.wordKeys;
+  const wordCards = wordCardsMarkup(players, words, marks, keys);
+  const statuses = players.map((player) => {
+    const mine = player.uid === uid;
+    const revealed = phase === 'bzReveal' && marks[player.uid] !== 'empty';
+    const statusKey = player.connected === false
+      ? 'away'
+      : phase === 'bzReveal'
+        ? (revealed ? 'done' : 'waiting')
+        : (player.typing || (mine && ui.draft))
+          ? 'active'
+          : 'waiting';
+    const status = statusKey === 'away'
+      ? '连接中断'
+      : phase === 'bzReveal'
+        ? (revealed ? '已作答' : '未作答')
+        : (statusKey === 'active' ? '正在输入' : '未开始');
+    return gameStatusItemMarkup(player, statusKey, status, mine);
+  }).join('');
+  const statusBlock = `<section class="surface-block game-status-block"><div class="section-heading"><h2>玩家状态</h2></div><ul class="game-status-list" id="game-status">${statuses}</ul></section>`;
+  return `<div class="page writing-page blitz-page" data-screen="${escapeHtml(phase)}" data-room="${escapeHtml(room.code || '')}" data-round="${escapeHtml(room.round ?? '')}">
+    <div class="game-info">
+    <section class="writing-stage">
+      ${phase === 'bzPlay' ? '<div class="blitz-timer-bar" role="progressbar" aria-label="本轮剩余时间" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" style="--blitz-progress:1"><span class="blitz-timer-fill"></span></div>' : ''}
+      <div class="stage-meta"><span class="stage-round">第 ${escapeHtml(room.round ?? '–')} 轮</span><nav class="stage-progress" aria-label="对局阶段">${stageProgress}</nav>${roomCodeMarkup(room.code || '–', 'stage-room')}</div>
+      <div class="stage-content">
+        <div class="stage-copy">
+          <h1>${phase === 'bzPlay' ? '写下此刻想到的词' : '这一轮的词'}</h1>
+          <p>${phase === 'bzPlay' ? `不用提交，${escapeHtml(writeSeconds)} 秒结束后自动揭晓` : `未相遇，${escapeHtml(revealSeconds)} 秒后自动下一轮`}</p>
+        </div>
+        <div class="writing-clock" role="timer" aria-live="off">${icon('clock')}<span id="countdown">–</span></div>
+      </div>
+    </section>
+    ${statusBlock}
+    <button class="button secondary game-wide game-leave" type="button" data-action="leave">${icon('log-out')}<span>退出房间</span></button>
+    </div>
+    <div class="game-controls">
+    ${phase === 'bzPlay' ? `<div id="previous-words">${previousRound ? `<section class="surface-block"><div class="section-heading"><h2>上一轮的词</h2>${pathButton}</div><ul class="word-grid">${wordCards}</ul></section>` : ''}</div>` : ''}
+    ${phase === 'bzPlay' ? `<form id="word-form" class="surface-block game-form blitz-word-form"><label for="word-input">你的词</label><input id="word-input" class="input" value="${escapeHtml(ui.draft || '')}" autocomplete="off" spellcheck="false" placeholder="输入 1–12 个汉字、字母或数字"><p class="game-hint">不用提交，${escapeHtml(writeSeconds)} 秒结束后自动揭晓</p></form>` : ''}
+    ${phase === 'bzReveal' ? `<section class="surface-block blitz-reveal-block"><div class="section-heading"><h2>本轮的词</h2>${pathButton}</div><ul class="word-grid">${wordCards}</ul><p class="game-hint game-center">未相遇，${escapeHtml(revealSeconds)} 秒后自动下一轮</p></section>` : ''}
     </div>
   </div>`;
 }
@@ -1388,8 +1470,7 @@ const LIVONYM_STEPS = [
 ];
 
 function livonymStepsMarkup(phase) {
-  return LIVONYM_STEPS.map(([step, label, glyph]) => `<span class="stage-step${phase === step ? ' is-current' : ''}"${phase === step ? ' aria-current="step"' : ''}>${icon(glyph)}<span class="stage-step-label">${label}</span></span>`)
-    .join('<span class="stage-step-divider" aria-hidden="true">·</span>');
+  return renderStageSteps(LIVONYM_STEPS, phase);
 }
 
 // 本轮得分原因，与 server/livonym.js 的计分规则一一对应。

@@ -5,7 +5,7 @@ import {
 
 // 导航语义独立于渲染：由 @lumetry/motion-core 驱动，同一数据快照不重播，反向操作采用同一动效的镜像。
 const SECONDARY = ['profile', 'qa', 'privacy', 'insane'];
-const PHASES = ['lobby', 'countdown', 'lvIntro', 'lvPlay', 'lvScore', 'writing', 'voting', 'prepare', 'breakVote', 'result', 'rematch', 'interrupted'];
+const PHASES = ['lobby', 'countdown', 'lvIntro', 'lvPlay', 'lvScore', 'bzPlay', 'bzReveal', 'writing', 'voting', 'prepare', 'breakVote', 'result', 'rematch', 'interrupted'];
 
 const sceneClassifier = createSceneMotion({
   rootScreen: 'home',

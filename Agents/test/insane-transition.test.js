@@ -60,7 +60,7 @@ test('insane-background 为全部五种狂意玩法提供独立色调并支持 s
   assert.equal(signatures.size, 6, '五种玩法与默认背景应各具独立色板');
 });
 
-test('app.js 与 styles.css 接入五种玩法过场、艺术字动画与色调回退，且仅开放 Livonym 创建房间', async () => {
+test('app.js 与 styles.css 接入五种玩法过场、艺术字动画与色调回退，且仅开放 Livonym 与 Blitz 创建房间', async () => {
   const app = await readFile(new URL('../../public/app.js', import.meta.url), 'utf8');
   const css = await readFile(new URL('../../public/styles.css', import.meta.url), 'utf8');
   const transition = await readFile(new URL('../../public/insane-transition.js', import.meta.url), 'utf8');
@@ -79,9 +79,14 @@ test('app.js 与 styles.css 接入五种玩法过场、艺术字动画与色调�
   assert.match(css, /\.insane-curtain\.is-ltr \.insane-curtain-waves/);
   assert.match(css, /\.insane-curtain-sheet\s*\{[\s\S]*mask-repeat:\s*no-repeat/);
 
-  // 暂时仍只开放 livonym 创建房间，其余四种保持 disabled
+  // 已开放 livonym 与 blitz 创建房间，其余三种保持 disabled
   const html = insaneMarkup();
-  for (const mode of ['blitz', 'shiritori', 'impostor', 'bridge']) {
+  for (const mode of ['livonym', 'blitz']) {
+    const card = html.match(new RegExp(`<article class="insane-card insane-card--${mode}">[\\s\\S]*?<\\/article>`))?.[0];
+    assert.ok(card, `缺少 ${mode} 卡片`);
+    assert.match(card, new RegExp(`<button class="insane-create" type="button" data-action="create-insane-room" data-mode="${mode}"`));
+  }
+  for (const mode of ['shiritori', 'impostor', 'bridge']) {
     const card = html.match(new RegExp(`<article class="insane-card insane-card--${mode}">[\\s\\S]*?<\\/article>`))?.[0];
     assert.ok(card, `缺少 ${mode} 卡片`);
     assert.match(card, /<button class="insane-create" type="button" disabled/);

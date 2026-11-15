@@ -42,6 +42,7 @@ import {
   thoughtPathMarkup,
   themeMarkup,
   writingMarkup,
+  blitzMarkup,
   livonymMarkup,
   livonymGuessedRowsMarkup,
   roomCapacity,
@@ -720,14 +721,17 @@ function cleanWord(value) {
 
 function sendTyping(force = false) {
   clearTimeout(typingTimer);
-  if (state.room?.phase !== 'writing' || gameUi.submitted) return;
-  const wait = 320 - (Date.now() - lastTypingAt);
-  if (wait > 0) { typingTimer = setTimeout(() => sendTyping(), wait); return; }
+  const phase = state.room?.phase;
+  if ((phase !== 'writing' && phase !== 'bzPlay') || gameUi.submitted) return;
+  const interval = phase === 'bzPlay' ? 150 : 320;
+  const minInterval = phase === 'bzPlay' ? 105 : 305;
+  const wait = (force ? minInterval : interval) - (Date.now() - lastTypingAt);
+  if (wait > 0) { typingTimer = setTimeout(() => sendTyping(force), wait); return; }
   lastTypingAt = Date.now();
   if (socket.ws.readyState === WebSocket.OPEN) socket.send({ type: 'typing', word: gameUi.draft });
 }
 
-function acceptWordInput(input) {
+function acceptWordInput(input, force = false) {
   const before = input.value;
   const cursor = input.selectionStart ?? before.length;
   const cleaned = cleanWord(before);
@@ -737,7 +741,7 @@ function acceptWordInput(input) {
     input.setSelectionRange(position, position);
   }
   gameUi.draft = cleaned;
-  sendTyping();
+  sendTyping(force);
 }
 
 // ── 即时竞猜的输入 ──
@@ -952,24 +956,33 @@ function updateCountdown() {
   clearInterval(countdownTimer);
   if (state.room?.phase === 'lobby' || !state.room) return;
   const tick = () => {
+    const phase = state.room?.phase;
     const deadline = Number(state.room?.phaseDeadline);
     const { seconds, grace, urgent } = countdownState(state.room, gameNow());
-    if (state.room?.phase === 'writing' && deadline > 0 && !finalTypingSent && deadline - gameNow() <= 500) {
+    if ((phase === 'writing' || phase === 'bzPlay') && deadline > 0 && !finalTypingSent && deadline - gameNow() <= 500) {
       finalTypingSent = true;
       sendTyping(true);
     }
     const element = document.querySelector('#countdown');
     if (element) {
-      if (state.room?.phase === 'countdown') updateStartCountdown(element, seconds, deadline > 0 ? deadline - gameNow() : 5000);
+      if (phase === 'countdown') updateStartCountdown(element, seconds, deadline > 0 ? deadline - gameNow() : 5000);
       else element.textContent = seconds === null ? '–' : `${seconds} 秒`;
       element.parentElement?.classList.toggle('urgent', urgent);
       element.parentElement?.classList.toggle('reconnect-grace', grace);
       const hint = document.querySelector('#prepare-grace-hint');
       if (hint) hint.hidden = !grace;
     }
+    const bar = document.querySelector('.blitz-timer-bar');
+    if (bar) {
+      const totalMs = (Number(state.room?.blitz?.writeSeconds) || 8) * 1000;
+      const ratio = deadline > 0 ? Math.max(0, Math.min(1, (deadline - gameNow()) / totalMs)) : 0;
+      bar.style.setProperty('--blitz-progress', ratio.toFixed(4));
+      bar.setAttribute('aria-valuenow', String(Math.round(ratio * 100)));
+      bar.classList.toggle('is-urgent', urgent);
+    }
   };
   tick();
-  countdownTimer = setInterval(tick, 250);
+  countdownTimer = setInterval(tick, state.room?.phase === 'bzPlay' ? 100 : 250);
 }
 
 function formatClock(seconds) {
@@ -1640,6 +1653,7 @@ function buildScreenMarkup(screen) {
   if (screen === 'countdown') return startCountdownMarkup(state.room);
   if (screen === 'result' || screen === 'rematch' || screen === 'interrupted') return resultMarkup(state);
   if (['lvIntro', 'lvPlay', 'lvScore'].includes(screen)) return livonymMarkup(state, livonymUi);
+  if (['bzPlay', 'bzReveal'].includes(screen)) return blitzMarkup(state, gameUi);
   return writingMarkup(state, gameUi);
 }
 
@@ -1805,6 +1819,32 @@ function patchSameScene(stage, nextScreen) {
     if (button) { button.disabled = submitted; button.querySelector('span').textContent = submitted ? '已提交，等待其他玩家' : '提交'; }
     return true;
   }
+  if (nextScreen === 'bzPlay') {
+    const page = stage.querySelector('.blitz-page');
+    if (page?.dataset.screen === 'bzPlay' && page.dataset.room === state.room?.code && page.dataset.round === String(state.room.round)) {
+      const template = document.createElement('template');
+      template.innerHTML = blitzMarkup(state, gameUi);
+      const fresh = template.content;
+      const oldStatus = page.querySelector('#game-status');
+      const newStatus = fresh.querySelector('#game-status');
+      if (oldStatus && newStatus) { patchMarkup(oldStatus, newStatus.innerHTML); hydrateAvatars(oldStatus); }
+      const oldPrevious = page.querySelector('#previous-words');
+      const newPrevious = fresh.querySelector('#previous-words');
+      if (oldPrevious && newPrevious && oldPrevious.innerHTML !== newPrevious.innerHTML) {
+        patchMarkup(oldPrevious, newPrevious.innerHTML);
+        hydrateAvatars(oldPrevious);
+      }
+      return true;
+    }
+  }
+  if (nextScreen === 'bzReveal') {
+    const page = stage.querySelector('.blitz-page');
+    if (page?.dataset.screen === 'bzReveal' && page.dataset.room === state.room?.code && page.dataset.round === String(state.room.round)) {
+      patchMarkup(stage, blitzMarkup(state, gameUi));
+      hydrateAvatars(stage);
+      return true;
+    }
+  }
   const currentPage = stage.querySelector('[data-screen]');
   if (nextScreen === lastRenderedScreen && currentPage
       && (nextScreen === 'profile' || currentPage.dataset.screen === nextScreen)
@@ -1878,6 +1918,13 @@ function replaceScene(stage, nextScreen, generation) {
     if (input) {
       syncDescribeHeight(input);
       syncDescribeMeter(input);
+      input.focus();
+      input.setSelectionRange(input.value.length, input.value.length);
+    }
+  }
+  if (nextScreen === 'bzPlay') {
+    const input = stage.querySelector('#word-input');
+    if (input) {
       input.focus();
       input.setSelectionRange(input.value.length, input.value.length);
     }
@@ -2374,15 +2421,18 @@ app.addEventListener('submit', (event) => {
     renameOpen = false;
     syncRenameModalDOM(false);
     enqueueWrite({ type: 'rename', name });
-  } else if (event.target.id === 'word-form' && state.room?.phase === 'writing') {
-    const input = app.querySelector('#word-input');
-    if (input && !input.disabled) {
-      acceptWordInput(input);
-      if (!gameUi.draft.trim()) { markInvalid(input); toast('请输入 1–12 个汉字、字母或数字'); return; }
-      clearTimeout(typingTimer);
-      gameUi.submitted = true;
-      enqueueWrite({ type: 'submitWord', word: gameUi.draft });
-      render();
+  } else if (event.target.id === 'word-form') {
+    if (state.room?.phase === 'bzPlay') return;
+    if (state.room?.phase === 'writing') {
+      const input = app.querySelector('#word-input');
+      if (input && !input.disabled) {
+        acceptWordInput(input);
+        if (!gameUi.draft.trim()) { markInvalid(input); toast('请输入 1–12 个汉字、字母或数字'); return; }
+        clearTimeout(typingTimer);
+        gameUi.submitted = true;
+        enqueueWrite({ type: 'submitWord', word: gameUi.draft });
+        render();
+      }
     }
   } else if (event.target.id === 'guess-form' && state.room?.phase === 'lvPlay') {
     const input = app.querySelector('#guess-input');
@@ -2449,7 +2499,7 @@ app.addEventListener('compositionend', (event) => {
     event.target.value = sanitizeRoomInput(event.target.value);
     checkJoinOnInput(event.target);
   }
-  if (event.target.id === 'word-input') acceptWordInput(event.target);
+  if (event.target.id === 'word-input') acceptWordInput(event.target, state.room?.phase === 'bzPlay');
   if (event.target.id === 'describe-input') acceptDescribeInput(event.target);
 });
 

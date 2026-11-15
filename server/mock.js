@@ -38,6 +38,7 @@ export function createMockControls(manager) {
     for (const field of fields) if (Number.isFinite(room[field])) room[field] += delta;
     for (const player of room.players) if (Number.isFinite(player.disconnectedAt)) player.disconnectedAt += delta;
     if (Number.isFinite(room.livonym?.roundStartAt)) room.livonym.roundStartAt += delta;
+    if (Number.isFinite(room.blitz?.blitzStartedAt)) room.blitz.blitzStartedAt += delta;
   }
   function syncPaused(room) {
     if (pausedAt == null || !room) return;
@@ -122,7 +123,10 @@ export function createMockControls(manager) {
     if (before) {
       syncPaused(before);
       const history = histories.get(before);
-      if (history && history.index < history.entries.length - 1 && !['openProfile', 'openMatch', 'typing', 'draft'].includes(message.type)) history.entries.splice(history.index + 1);
+      const keepFuture = before.phase === 'bzPlay'
+        ? ['openProfile', 'openMatch']
+        : ['openProfile', 'openMatch', 'typing', 'draft'];
+      if (history && history.index < history.entries.length - 1 && !keepFuture.includes(message.type)) history.entries.splice(history.index + 1);
       save(before);
     }
     try { return originalHandle(connection, message); }
@@ -208,14 +212,18 @@ export function createMockControls(manager) {
       }
       return;
     }
+    const isBlitzDraft = room.phase === 'bzPlay' && (message.action === 'typing' || message.action === 'draft' || message.action === 'submitWord');
     const actions = {
       remove: { type: 'leave' }, ready: { type: 'setReady', ready: Boolean(message.ready) },
-      submitWord: { type: 'submitWord', word: message.word }, vote: { type: 'vote', yes: message.yes },
+      typing: { type: 'typing', word: message.word },
+      draft: { type: 'typing', word: message.word ?? message.text },
+      submitWord: isBlitzDraft ? { type: 'typing', word: message.word } : { type: 'submitWord', word: message.word },
+      vote: { type: 'vote', yes: message.yes },
       breakVote: { type: 'breakVote', yes: message.yes }, rematch: { type: 'rematch', choice: message.choice }
     };
     const action = actions[message.action];
     if (!action) throw new Error('未知的模拟操作');
-    bot.lastWrite = 0;
+    if (action.type === 'typing') bot.lastTyping = 0; else bot.lastWrite = 0;
     manager.handle(bot, action);
     if (message.action === 'remove') { bots.delete(bot.uid); manager.disconnect(bot); }
   }
@@ -230,6 +238,7 @@ export function createMockControls(manager) {
         if (pausedAt != null && room?.mockClockStamp != null) {
           const delta = room.mockClockStamp - pausedAt;
           for (const field of ['phaseDeadline', 'prepareGraceDeadline', 'rematchDeadline', 'idleDeadline']) if (Number.isFinite(message.room[field])) message.room[field] -= delta;
+          if (Number.isFinite(message.room.blitz?.blitzStartedAt)) message.room.blitz.blitzStartedAt -= delta;
         }
         for (const player of message.room.players) player.mockBot = bots.has(player.uid);
       }

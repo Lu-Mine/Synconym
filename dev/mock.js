@@ -33,7 +33,9 @@ const STAGES = [
   ['prepare', '104', '准备'],
   ['lvIntro', '121', '竞猜出题'],
   ['lvPlay', '122', '竞猜描述'],
-  ['lvScore', '123', '本轮结算']
+  ['lvScore', '123', '本轮结算'],
+  ['bzPlay', '181', '极速输入'],
+  ['bzReveal', '182', '极速揭晓']
 ];
 // 段位自检：编号要么唯一落在某个段内，要么干脆没错，避免以后加页面时悄悄撞号或越界。
 function stageNumberIssues() {
@@ -57,7 +59,8 @@ let currentScene = '';
 const ROOM_LIMITS = { free: [2, 4], theme: [2, 4], livonym: [3, 8], shiritori: [2, 4], impostor: [3, 6], blitz: [2, 2], bridge: [2, 4] };
 const roomLimits = (mode) => ROOM_LIMITS[mode] || ROOM_LIMITS.free;
 const LIVONYM_PHASES = ['lvIntro', 'lvPlay', 'lvScore'];
-const TIMED_PHASES = ['countdown', 'writing', 'voting', 'prepare', 'breakVote', ...LIVONYM_PHASES, 'result', 'rematch'];
+const BLITZ_PHASES = ['bzPlay', 'bzReveal'];
+const TIMED_PHASES = ['countdown', 'writing', 'voting', 'prepare', 'breakVote', ...LIVONYM_PHASES, ...BLITZ_PHASES, 'result', 'rematch'];
 
 function render() {
   const bots = room?.players?.filter(player => player.mockBot) || [];
@@ -77,8 +80,10 @@ function render() {
   $('#ready').disabled = !bot || !['lobby', 'prepare'].includes(phase) || (phase === 'lobby' && room.hostUid === bot.uid);
   $('#ready').checked = Boolean(bot?.ready);
   $('#start').disabled = phase !== 'lobby' || room.players.length < minPlayers || room.players.length > maxPlayers || !room.players.some(p => p.uid === room.hostUid && p.connected) || room.players.some(p => p.uid !== room.hostUid && (!p.ready || !p.connected));
-  $('#word').disabled = !bot || phase !== 'writing' || bot.submitted;
+  const canDraft = Boolean(bot) && phase === 'bzPlay';
+  $('#word').disabled = !bot || (canDraft ? false : phase !== 'writing' || bot.submitted);
   $('#submitWord').disabled = $('#word').disabled;
+  $('#submitWord').textContent = canDraft ? '写入草稿' : '提交词';
   const canDescribe = Boolean(bot) && phase === 'lvPlay' && describerUid === bot.uid;
   const canGuess = Boolean(bot) && phase === 'lvPlay' && describerUid !== bot.uid && !(livonym?.guessed || []).some(item => item.uid === bot.uid);
   $('#describe').disabled = !canDescribe;
@@ -135,7 +140,7 @@ $('#add').addEventListener('click', () => send('add'));
 $('#remove').addEventListener('click', () => send('remove'));
 $('#ready').addEventListener('change', event => { send('ready', { ready: event.target.checked }); render(); });
 $('#start').addEventListener('click', () => send('start'));
-$('#submitWord').addEventListener('click', () => send('submitWord', { word: $('#word').value }));
+$('#submitWord').addEventListener('click', () => send(room?.phase === 'bzPlay' ? 'typing' : 'submitWord', { word: $('#word').value }));
 for (const [id, yes] of [['yes', true], ['no', false]]) $( `#${id}`).addEventListener('click', () => send(room.phase === 'breakVote' ? 'breakVote' : 'vote', { yes }));
 $('#rematch').addEventListener('click', () => send('rematch', { choice: 'rematch' }));
 $('#room').addEventListener('click', () => send('rematch', { choice: 'room' }));

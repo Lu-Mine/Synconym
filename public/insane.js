@@ -3,7 +3,7 @@ import { icon, livonymDemoMarkup, wordmarkArt } from './render.js';
 // 这些玩法尚未接入服务端，页面只展示设计中的规则。
 const modes = [
   {
-    id: 'blitz', name: '极速闪电', english: 'Blitz', players: '2 人',
+    id: 'blitz', name: '极速闪电', english: 'Blitz', players: '2 人', ready: true,
     lead: '不要停，凭直觉想到一起。',
     description: '每轮输入 8 秒，揭晓 3 秒，随后自动开始下一轮。不用提交、准备或投票，只管打字，以尽可能短的时间写出完全一致的答案。'
   },

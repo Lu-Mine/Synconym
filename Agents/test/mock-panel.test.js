@@ -66,7 +66,7 @@ test('全站每个页面都有唯一编号，编号按域分段并留空位', ()
     .map(match => ({ low: Number(match[3]), high: Number(match[4]) }));
   const rows = [...panel.matchAll(/\['([a-zA-Z-]+)', '(\d+)', '([^']+)'\]/g)]
     .map(match => ({ key: match[1], no: match[2], label: match[3] }));
-  assert.equal(rows.length, 18, `编号表应覆盖 18 个页面，当前 ${rows.length}`);
+  assert.equal(rows.length, 20, `编号表应覆盖 20 个页面，当前 ${rows.length}`);
   assert.equal(new Set(rows.map(row => row.no)).size, rows.length, '页面编号必须唯一');
   assert.equal(new Set(rows.map(row => row.key)).size, rows.length, '页面标识必须唯一');
   assert.deepEqual(segments.map(s => [s.low, s.high]), [[1, 50], [51, 100], [101, 120], [121, 140], [141, 160], [161, 180], [181, 200], [201, 220]], '段位要首尾相接铺满 1–220');
@@ -86,6 +86,7 @@ test('全站每个页面都有唯一编号，编号按域分段并留空位', ()
   }
   assert.deepEqual(perSegment[2].map(Number), [101, 102, 103, 104], '经典玩法的阶段落在 101–104');
   assert.deepEqual(perSegment[3].map(Number), [121, 122, 123], '即时竞猜的阶段落在 121–123');
+  assert.deepEqual(perSegment[6].map(Number), [181, 182], '极速闪电的阶段落在 181–182');
   assert.deepEqual(perSegment[1], ['51'], '对局中断落在系统与异常段');
 
   const { node, window } = panelFixture();
@@ -99,6 +100,14 @@ test('全站每个页面都有唯一编号，编号按域分段并留空位', ()
   sendScene('lvPlay');
   assert.equal(node('#stage-no').textContent, '122');
   assert.equal(node('#status').textContent, '房间 12345 · 竞猜描述');
+  window.handlers.message({ origin: 'http://test', source: node('#game').contentWindow, data: { type: 'mock-state', room: { code: '12345', phase: 'bzPlay', players: [] } } });
+  sendScene('bzPlay');
+  assert.equal(node('#stage-no').textContent, '181');
+  assert.equal(node('#status').textContent, '房间 12345 · 极速输入');
+  window.handlers.message({ origin: 'http://test', source: node('#game').contentWindow, data: { type: 'mock-state', room: { code: '12345', phase: 'bzReveal', players: [] } } });
+  sendScene('bzReveal');
+  assert.equal(node('#stage-no').textContent, '182');
+  assert.equal(node('#status').textContent, '房间 12345 · 极速揭晓');
   // 编号是纯数字：两位数，不带前缀
   assert.ok(rows.every(row => /^\d{2,3}$/.test(row.no)), '编号是纯数字');
 

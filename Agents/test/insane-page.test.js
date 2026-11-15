@@ -103,14 +103,14 @@ test('五种玩法默认收起，人数准确且未开放创建', () => {
   for (const [id, name, english, players] of modes) {
     const card = html.match(new RegExp(`<article class="insane-card insane-card--${id}">[\\s\\S]*?<\\/article>`))?.[0];
     assert.ok(card, `缺少 ${name}`);
-    // 即时竞猜已接入，其余玩法仍在筹备
-    const open = id === 'livonym';
+    // 即时竞猜与极速闪电已接入，其余玩法仍在筹备
+    const open = id === 'livonym' || id === 'blitz';
     const texts = [name, english, players, '创建房间', ...(open ? [] : ['暂未开放'])];
     for (const text of texts) assert.ok(card.includes(text));
     assert.match(card, /<details class="insane-details">/);
     assert.match(card, /<summary class="insane-card-row">/);
     assert.match(card, open
-      ? /<button class="insane-create" type="button" data-action="create-insane-room" data-mode="livonym"/
+      ? new RegExp(`<button class="insane-create" type="button" data-action="create-insane-room" data-mode="${id}"`)
       : /<button class="insane-create" type="button" disabled/);
   }
   assert.match(insanePreviewMarkup('impostor'), /六人局里会有两名卧底/);
