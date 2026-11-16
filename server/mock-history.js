@@ -27,9 +27,13 @@ export function seedMockHistory(manager, uid) {
         ...(exact ? {} : { votes: Object.fromEntries(players.map((p, seat) => [p.uid, final && outcome === 'voted' ? true : seat !== 0])) }) };
     });
     const endedAt = now - i * 86400000;
+    // 第 21 局（精确相遇、2 人、房号 12345）固定为极速闪电，保持原有筛选计数不变。
+    const blitz = i === 21;
+    if (blitz) for (const round of rounds) delete round.votes;
+    if (blitz) rounds.at(-1).modeDetails = { durationMs: totalRounds * 11000, grade: 'S', blitzStartedAt: endedAt - totalRounds * 11000 };
     db.saveMatch({ id: `mock-history-${uid}-${i}`, roomCode: ['12345', '23456', '34567'][i % 3],
-      mode: theme ? 'theme' : 'free', themeId: theme ? 'ocean' : null,
-      maxRounds: 12, totalRounds, convergedRound: outcome === 'none' ? null : totalRounds,
+      mode: blitz ? 'blitz' : theme ? 'theme' : 'free', themeId: theme ? 'ocean' : null,
+      maxRounds: blitz ? 0 : 12, totalRounds, convergedRound: outcome === 'none' ? null : totalRounds,
       outcome, startedAt: endedAt - totalRounds * 45000, endedAt, players, rounds });
   }
 }

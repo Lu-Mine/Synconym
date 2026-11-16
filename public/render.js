@@ -721,14 +721,68 @@ export function relativeDate(timestamp, now = Date.now()) {
   return `${pad(date.getMonth() + 1)}/${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
+const BLITZ_GRADE_LABELS = Object.freeze({
+  S: 'S 级 · 心灵感应',
+  A: 'A 级 · 默契闪现',
+  B: 'B 级 · 渐入佳境',
+  C: 'C 级 · 终成正果'
+});
+
+const MATCH_MODE_LABELS = Object.freeze({
+  free: '自由',
+  theme: '主题',
+  livonym: '即时竞猜',
+  blitz: '极速闪电'
+});
+
+function resolveBlitzGrade(blitz, rounds = [], roundCount = 0) {
+  const rawGrade = blitz?.grade;
+  const tier = typeof rawGrade === 'string'
+    ? rawGrade.toUpperCase()
+    : typeof rawGrade?.tier === 'string'
+      ? rawGrade.tier.toUpperCase()
+      : (() => {
+          for (let i = rounds.length - 1; i >= 0; i -= 1) {
+            const g = rounds[i]?.modeDetails?.grade;
+            if (typeof g === 'string' && g) return g.toUpperCase();
+            if (typeof g?.tier === 'string' && g.tier) return g.tier.toUpperCase();
+          }
+          return Number.isInteger(roundCount) && roundCount >= 1
+            ? (roundCount <= 6 ? 'S' : roundCount <= 12 ? 'A' : roundCount <= 20 ? 'B' : 'C')
+            : '';
+        })();
+  if (!BLITZ_GRADE_LABELS[tier]) return null;
+  const label = (typeof blitz?.label === 'string' && blitz.label)
+    || (typeof rawGrade?.label === 'string' && rawGrade.label)
+    || BLITZ_GRADE_LABELS[tier];
+  return { tier, label };
+}
+
+function resolveBlitzDurationMs(blitz, rounds = []) {
+  if (Number.isFinite(blitz?.durationMs)) return Math.max(0, blitz.durationMs);
+  for (let i = rounds.length - 1; i >= 0; i -= 1) {
+    const ms = rounds[i]?.modeDetails?.durationMs;
+    if (Number.isFinite(ms)) return Math.max(0, ms);
+  }
+  return null;
+}
+
+function blitzGradeBadgeMarkup(grade) {
+  if (!grade) return '';
+  return `<span class="blitz-grade-badge" data-grade="${escapeHtml(grade.tier)}">${icon('sparkles')}<span>${escapeHtml(grade.label)}</span></span>`;
+}
+
 export function profileMatchMarkup(match, query = {}, options = {}) {
   const livonym = match.mode === 'livonym';
+  const blitz = match.mode === 'blitz';
   const met = match.outcome !== 'none';
   const outcome = livonym
     ? `共 ${match.totalRounds} 棒`
-    : met
-      ? `第 ${match.convergedRound} 轮${match.outcome === 'voted' ? '投票' : ''}相遇`
-      : `打满 ${match.totalRounds} 轮未相遇`;
+    : blitz
+      ? met ? `${match.convergedRound} 轮相遇` : `${match.totalRounds} 轮极速断电`
+      : met
+        ? `第 ${match.convergedRound} 轮${match.outcome === 'voted' ? '投票' : ''}相遇`
+        : `打满 ${match.totalRounds} 轮未相遇`;
   // 服务端只下发同局的其他人；已注销的人显示为「注销用户」，头像同时变灰。
   const others = (match.players || []).map((player) => (typeof player === 'string'
     ? { name: player, deleted: false } : { name: player.name, deleted: Boolean(player.deleted) }));
@@ -750,15 +804,21 @@ export function profileMatchMarkup(match, query = {}, options = {}) {
     : options.restorable
       ? `<button class="icon-button profile-match-remove" type="button" data-action="restore-match" data-id="${escapeHtml(match.id)}" aria-label="恢复这一局（对手 ${escapeHtml(plainNames)}，${escapeHtml(date)}）" title="恢复到我的记录">${icon('rotate-ccw')}</button>`
       : '';
-  const livonymTag = livonym
-    ? `<span class="profile-match-livonym-tag" aria-label="即时竞猜"><span class="profile-match-livonym-mark" aria-hidden="true"><span class="insane-mark insane-mark--livonym"><i></i><i></i><i></i></span></span><span class="profile-match-livonym-wordmark" lang="en">${wordmarkArt.livonym}</span></span>`
+  // 狂意局的第三格换成玩法字标：几何标记 + 英文艺术字，Blitz 再加一枚评级。
+  const modeTag = (mode, label) => `<span class="profile-match-mode-tag" aria-label="${label}"><span class="profile-match-mode-mark" aria-hidden="true"><span class="insane-mark insane-mark--${mode}"><i></i><i></i><i></i></span></span><span class="profile-match-mode-wordmark" lang="en">${wordmarkArt[mode]}</span></span>`;
+  const blitzGrade = blitz ? resolveBlitzGrade(match.blitz, Number(match.totalRounds) || 0) : null;
+  const blitzTag = blitz
+    ? `${modeTag('blitz', '极速闪电')}${blitzGrade ? `<span class="blitz-grade-chip" data-grade="${escapeHtml(blitzGrade.tier)}" title="${escapeHtml(blitzGrade.label)}">${escapeHtml(blitzGrade.tier)}</span>` : ''}`
     : '';
   const thirdSlot = livonym
-    ? livonymTag
-    : theme
-      ? `<span class="profile-match-theme">${icon('tag', 'profile-match-icon')}<span>${theme}</span></span>`
-      : '';
-  return `<li class="profile-match${livonym ? ' profile-match--livonym' : ''}"${livonym ? ' data-mode="livonym"' : ''}>
+    ? modeTag('livonym', '即时竞猜')
+    : blitz
+      ? blitzTag
+      : theme
+        ? `<span class="profile-match-theme">${icon('tag', 'profile-match-icon')}<span>${theme}</span></span>`
+        : '';
+  const insaneClass = livonym || blitz ? ` profile-match--${match.mode}` : '';
+  return `<li class="profile-match${insaneClass}"${insaneClass ? ` data-mode="${escapeHtml(match.mode)}"` : ''}>
         <a class="profile-match-link" href="${escapeHtml(historyHref(query, match.id))}">
         <span class="profile-match-heading">
           <span class="profile-match-avatars" aria-hidden="true">${avatars}${rest}</span>
@@ -1285,6 +1345,12 @@ export function resultSummary(room) {
   const history = Array.isArray(room?.history) ? room.history : [];
   if (room?.outcome === 'break') return '崩局投票通过，本局记录不会保存。';
   if (room?.outcome === 'played') return `共 ${history.length} 棒，按总分排名。`;
+  if (room?.mode === 'blitz' && room?.outcome === 'exact') {
+    const round = history.at(-1)?.n ?? room?.convergedRound ?? room?.round ?? history.length;
+    const durationMs = resolveBlitzDurationMs(room.blitz, history);
+    const timePart = durationMs === null ? '' : ` · 用时 ${(durationMs / 1000).toFixed(1)} 秒`;
+    return `第 ${round} 轮闪电相遇${timePart}`;
+  }
   if (room?.outcome === 'exact' || room?.outcome === 'voted') {
     const round = history.at(-1)?.n ?? room?.round;
     return `第 ${round} 轮${room.outcome === 'voted' ? '投票达成一致' : '写出同一个词'}`;
@@ -1364,12 +1430,15 @@ export function resultMarkup(state) {
   const players = room.resultPlayers || room.players || [];
   const history = room.history || [];
   const voting = room.phase === 'rematch';
-  const voteRecords = voteRecordsMarkup(history, players);
+  const blitz = room.mode === 'blitz';
+  const blitzGrade = blitz ? resolveBlitzGrade(room.blitz, history, history.at(-1)?.n ?? room.round ?? history.length) : null;
+  const blitzBadge = blitzGrade ? `<p class="blitz-result-badges">${blitzGradeBadgeMarkup(blitzGrade)}</p>` : '';
+  const voteRecords = blitz ? '' : voteRecordsMarkup(history, players);
   return `<div class="page result-page" data-screen="${voting ? 'rematch' : 'result'}" data-room="${escapeHtml(room.code)}">
-    ${headingMarkup('section', 'result-heading', `<h1>${resultTitleMarkup(room)}</h1><p>${escapeHtml(resultSummary(room))}</p>`, headingMetaMarkup(room.code, room))}
+    ${headingMarkup('section', 'result-heading', `<h1>${resultTitleMarkup(room)}</h1><p>${escapeHtml(resultSummary(room))}</p>${blitzBadge}`, headingMetaMarkup(room.code, room))}
     <div class="result-aside">
       <div id="result-rematch" class="result-rematch-group">${rematchMarkup(state)}</div>
-      <details class="surface-block result-votes"><summary><span class="result-votes-label">${icon('vote', 'result-votes-title-icon')}<span>投票记录</span></span>${icon('chevron-down', 'result-votes-icon')}</summary><ol class="result-vote-records">${voteRecords}</ol></details>
+      ${blitz ? '' : `<details class="surface-block result-votes"><summary><span class="result-votes-label">${icon('vote', 'result-votes-title-icon')}<span>投票记录</span></span>${icon('chevron-down', 'result-votes-icon')}</summary><ol class="result-vote-records">${voteRecords}</ol></details>`}
     </div>
     <div class="result-main">${resultPathMarkup({ ...room, players }, { open: true })}</div>
   </div>`;
@@ -1410,14 +1479,26 @@ function detailDurationLabel(ms) {
 // 详情页标题下的条目带：起止时间、轮次、房号、模式各格，共用一个描边底板，格内文字居中。
 function matchFactsMarkup(match) {
   const theme = match.themeName || '';
+  const blitz = match.mode === 'blitz';
+  const rounds = Array.isArray(match.rounds) ? match.rounds : Array.isArray(match.history) ? match.history : [];
+  const blitzGrade = blitz ? resolveBlitzGrade(match.blitz, rounds, Number(match.convergedRound || match.totalRounds || rounds.length)) : null;
+  const blitzDuration = blitz ? resolveBlitzDurationMs(match.blitz, rounds) : null;
   const timed = Number.isFinite(match.startedAt) && Number.isFinite(match.endedAt);
   const livonym = match.mode === 'livonym';
-  const modeKey = livonym ? 'livonym' : (theme || match.mode === 'theme' ? 'theme' : 'free');
-  const roundsValue = livonym ? `共 ${Number(match.totalRounds) || 0} 棒` : `${Number(match.totalRounds) || 0} / ${Number(match.maxRounds) || 0}`;
-  const hasNote = !livonym && Boolean(theme);
-  const modeCell = `<div class="match-fact-mode match-fact-mode--${modeKey}"><dt>${icon('sparkles')}<span>模式</span></dt><dd class="match-fact-mode-body${hasNote ? ' has-note' : ''}">${roomModeBadgeMarkup(modeKey, 'match-fact-mode-badge')}${hasNote ? `<span class="match-fact-note">${escapeHtml(theme)}</span>` : ''}</dd></div>`;
+  const modeKey = livonym ? 'livonym' : blitz ? 'blitz' : (theme || match.mode === 'theme' ? 'theme' : 'free');
+  const roundsValue = livonym
+    ? `共 ${Number(match.totalRounds) || 0} 棒`
+    : blitz
+      ? `${Number(match.totalRounds) || 0} / ${Number(match.maxRounds) || 0} 轮`
+      : `${Number(match.totalRounds) || 0} / ${Number(match.maxRounds) || 0}`;
+  const modeNote = blitz ? (blitzGrade?.label || '') : theme;
+  const hasNote = (livonym ? false : Boolean(modeNote));
+  const timeNote = blitz && blitzDuration !== null
+    ? `用时 ${(blitzDuration / 1000).toFixed(1)} 秒`
+    : timed ? `用时 ${detailDurationLabel(match.endedAt - match.startedAt)}` : '';
+  const modeCell = `<div class="match-fact-mode match-fact-mode--${modeKey}"><dt>${icon('sparkles')}<span>模式</span></dt><dd class="match-fact-mode-body${hasNote ? ' has-note' : ''}">${roomModeBadgeMarkup(modeKey, 'match-fact-mode-badge')}${hasNote ? `<span class="match-fact-note">${escapeHtml(modeNote)}</span>` : ''}</dd></div>`;
   const cells = [
-    { icon: 'clock', label: '起止时间', value: detailRangeLabel(match.startedAt, match.endedAt), note: timed ? `用时 ${detailDurationLabel(match.endedAt - match.startedAt)}` : '' },
+    { icon: 'clock', label: '起止时间', value: detailRangeLabel(match.startedAt, match.endedAt), note: timeNote },
     { icon: 'rotate-ccw', label: '轮次', value: roundsValue },
     { icon: 'door-open', label: '房号', value: match.roomCode || '–' }
   ];
@@ -1435,28 +1516,39 @@ export function matchDetailMarkup(detail, query = {}, uid = '') {
   const match = detail.match;
   const room = matchRoom(match);
   const livonym = match.mode === 'livonym';
-  const modeKey = livonym ? 'livonym' : (match.themeName || match.mode === 'theme' ? 'theme' : 'free');
-  const outcome = livonym ? `共 ${match.totalRounds} 棒结束`
+  const blitz = match.mode === 'blitz';
+  const insane = livonym || blitz;
+  const rounds = Array.isArray(room.history) ? room.history : [];
+  const blitzGrade = blitz ? resolveBlitzGrade(match.blitz, rounds, Number(match.convergedRound || match.totalRounds || rounds.length)) : null;
+  const blitzDuration = blitz ? resolveBlitzDurationMs(match.blitz, rounds) : null;
+  const modeKey = insane ? match.mode : (match.themeName || match.mode === 'theme' ? 'theme' : 'free');
+  const outcome = insane
+    ? (blitz
+      ? (match.outcome === 'none' ? `${match.totalRounds} 轮未相遇，极速断电` : `${match.convergedRound} 轮相遇`)
+      : `共 ${match.totalRounds} 棒结束`)
     : match.outcome === 'none' ? `打满 ${match.totalRounds} 轮未相遇` : `第 ${match.convergedRound} 轮${match.outcome === 'voted' ? '投票' : ''}相遇`;
-  const headingCopy = livonym
-    ? `<div class="livonym-history-hero" data-mode="livonym">
-        <canvas class="livonym-history-hero-canvas" aria-hidden="true"></canvas>
-        <div class="livonym-history-hero-copy">
+  const subtitle = blitz
+    ? [blitzGrade?.label, blitzDuration !== null ? `用时 ${(blitzDuration / 1000).toFixed(1)} 秒` : '', outcome].filter(Boolean).join(' · ')
+    : outcome;
+  const headingCopy = insane
+    ? `<div class="insane-history-hero ${match.mode}-history-hero" data-mode="${escapeHtml(match.mode)}">
+        <canvas class="insane-history-hero-canvas" aria-hidden="true"></canvas>
+        <div class="insane-history-hero-copy">
           <h1>${resultTitleMarkup(room)}</h1>
-          <p class="livonym-history-subtitle">${escapeHtml(outcome)}</p>
+          <p class="insane-history-subtitle">${escapeHtml(subtitle)}</p>
         </div>
       </div>${matchFactsMarkup(match)}`
     : `<h1>${escapeHtml(outcome)}</h1>${matchFactsMarkup(match)}`;
   const playerRows = match.players.map((player) => (player.deleted
     ? `<li>${avatarMarkup(player.name, '', { deleted: true })}<div><strong>${escapeHtml(player.name)}</strong><span>已注销</span></div></li>`
     : `<li>${avatarMarkup(player.name)}<div><strong>${escapeHtml(player.name)}</strong><span>UID：${escapeHtml(player.uid)}</span></div></li>`)).join('');
-  return `<div class="page match-detail-page${livonym ? ' match-detail-page--livonym' : ''}" data-screen="match-detail" data-mode="${escapeHtml(modeKey)}">${back}
-    ${headingMarkup('header', `match-detail-heading${livonym ? ' match-detail-heading--livonym' : ''}`, headingCopy, '')}
+  return `<div class="page match-detail-page${insane ? ` match-detail-page--insane match-detail-page--${match.mode}` : ''}" data-screen="match-detail" data-mode="${escapeHtml(modeKey)}"${insane ? ' data-insane="1"' : ''}>${back}
+    ${headingMarkup('header', `match-detail-heading${insane ? ' match-detail-heading--insane' : ''}`, headingCopy, '')}
     <div class="match-detail-main">
-    ${livonym ? `${livonymResultBoardMarkup(room, uid)}${livonymReviewBlock(room, true, uid)}` : resultPathMarkup(room, { open: false })}
+    ${livonym ? `${livonymResultBoardMarkup(room, uid)}${livonymReviewBlock(room, true, uid)}` : blitz ? resultPathMarkup(room, { open: true }) : resultPathMarkup(room, { open: false })}
     </div><div class="match-detail-aside">
     <section class="surface-block match-detail-players-block"><div class="section-heading"><h2>${icon('users')}<span>同局玩家</span></h2></div><ul class="match-detail-players">${playerRows}</ul></section>
-    ${livonym ? '' : `<details class="surface-block result-votes"><summary><span class="result-votes-label">${icon('vote', 'result-votes-title-icon')}<span>逐轮投票记录</span></span>${icon('chevron-down', 'result-votes-icon')}</summary><ol class="result-vote-records">${voteRecordsMarkup(room.history, match.players)}</ol></details>`}
+    ${insane ? '' : `<details class="surface-block result-votes"><summary><span class="result-votes-label">${icon('vote', 'result-votes-title-icon')}<span>逐轮投票记录</span></span>${icon('chevron-down', 'result-votes-icon')}</summary><ol class="result-vote-records">${voteRecordsMarkup(room.history, match.players)}</ol></details>`}
     </div>
   </div>`;
 }

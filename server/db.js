@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import Database from 'better-sqlite3';
 import { DELETED_NAME } from './rules.js';
+import { BLITZ_GRADES, blitzGrade } from './blitz.js';
 
 const THEMES = JSON.parse(readFileSync(new URL('../data/themes.json', import.meta.url), 'utf8'));
 
@@ -64,10 +65,22 @@ function matchWhere(uid, input) {
   return { sql, params };
 }
 
-const matchView = (row) => ({
+// Blitz 评级与用时来自最后一轮 modeDetails；缺失时按总轮数回算评级。非 blitz 返回 null。
+export function blitzSummary(match, details) {
+  if (match?.mode !== 'blitz') return null;
+  const tier = BLITZ_GRADES.find((item) => item.tier === details?.grade)?.tier ?? blitzGrade(match.totalRounds)?.tier ?? null;
+  return {
+    grade: tier, label: BLITZ_GRADES.find((item) => item.tier === tier)?.label ?? null,
+    durationMs: Number.isFinite(details?.durationMs) ? details.durationMs : null,
+    blitzStartedAt: Number.isFinite(details?.blitzStartedAt) ? details.blitzStartedAt : null
+  };
+}
+
+const matchView = (row, details) => ({
   id: row.id, roomCode: row.room_code, mode: row.mode, themeId: row.theme_id,
   totalRounds: row.total_rounds, convergedRound: row.converged_round, outcome: row.outcome,
-  startedAt: row.started_at, endedAt: row.ended_at
+  startedAt: row.started_at, endedAt: row.ended_at, maxRounds: row.max_rounds,
+  ...(row.mode === 'blitz' ? { blitz: blitzSummary({ mode: row.mode, totalRounds: row.total_rounds }, details) } : {})
 });
 
 export function createDatabase(filename = process.env.DB_PATH || resolve('data/synconym.db')) {
@@ -178,6 +191,9 @@ export function createDatabase(filename = process.env.DB_PATH || resolve('data/s
   const playerActive = db.prepare('SELECT 1 AS hit FROM players WHERE uid = ? AND deleted_at IS NULL');
   const matchSource = 'FROM matches m JOIN match_players p ON p.match_id = m.id';
   const hiddenSource = 'FROM matches m JOIN match_hidden h ON h.match_id = m.id JOIN match_players p ON p.match_id = m.id';
+  const lastDetails = db.prepare('SELECT mode_details_json FROM match_rounds WHERE match_id = ? ORDER BY n DESC LIMIT 1');
+  const detailsOf = (id) => { try { return JSON.parse(lastDetails.get(id)?.mode_details_json ?? 'null'); } catch { return null; } };
+  const viewOf = (row) => ({ ...matchView(row, row.mode === 'blitz' ? detailsOf(row.id) : null), players: membersOf(row.id) });
   const matchMembers = db.prepare(`SELECT p.uid, p.seat, p.name_at_time AS name, pl.deleted_at AS deleted_at
     FROM match_players p LEFT JOIN players pl ON pl.uid = p.uid
     WHERE p.match_id = ? ORDER BY p.seat`);
@@ -421,7 +437,7 @@ export function createDatabase(filename = process.env.DB_PATH || resolve('data/s
     listHiddenMatches(uid, { limit = 10, offset = 0 } = {}) {
       return db.prepare(`SELECT m.* ${hiddenSource} WHERE p.uid = ? AND h.uid = ? AND h.disabled_at IS NULL
         ORDER BY m.started_at DESC, m.id DESC LIMIT ? OFFSET ?`)
-        .all(uid, uid, limit, offset).map((row) => ({ ...matchView(row), players: membersOf(row.id) }));
+        .all(uid, uid, limit, offset).map((row) => viewOf(row));
     },
     eraseIdentity,
     getProfile(uid) {
@@ -437,7 +453,7 @@ export function createDatabase(filename = process.env.DB_PATH || resolve('data/s
     listMatchesFor(uid, { limit = 10, offset = 0, filter } = {}) {
       const { sql, params } = matchWhere(uid, filter);
       return db.prepare(`SELECT m.* ${matchSource} WHERE ${sql} ORDER BY m.started_at DESC, m.id DESC LIMIT ? OFFSET ?`)
-        .all(...params, limit, offset).map((row) => ({ ...matchView(row), players: membersOf(row.id) }));
+        .all(...params, limit, offset).map((row) => viewOf(row));
     },
     saveMatch,
     recentLivonymSecrets(uids, { since = 0 } = {}) {
@@ -469,12 +485,16 @@ export function createDatabase(filename = process.env.DB_PATH || resolve('data/s
     getMatch(id) {
       const row = db.prepare('SELECT * FROM matches WHERE id = ?').get(id);
       if (!row) return undefined;
+      const rounds = db.prepare('SELECT * FROM match_rounds WHERE match_id = ? ORDER BY n').all(id);
+      const lastRound = rounds.at(-1);
+      const blitz = blitzSummary({ mode: row.mode, totalRounds: row.total_rounds }, lastRound?.mode_details_json ? JSON.parse(lastRound.mode_details_json) : null);
       return {
+        ...(blitz ? { blitz } : {}),
         id: row.id, roomCode: row.room_code, mode: row.mode, themeId: row.theme_id,
         maxRounds: row.max_rounds, totalRounds: row.total_rounds, convergedRound: row.converged_round,
         outcome: row.outcome, startedAt: row.started_at, endedAt: row.ended_at,
         players: membersOf(id),
-        rounds: db.prepare('SELECT * FROM match_rounds WHERE match_id = ? ORDER BY n').all(id).map((r) => ({
+        rounds: rounds.map((r) => ({
           n: r.n, words: JSON.parse(r.words_json), marks: JSON.parse(r.marks_json), outcome: r.outcome,
           ...(r.votes_json == null ? {} : { votes: JSON.parse(r.votes_json) }),
           ...(r.vote_details_json == null ? {} : JSON.parse(r.vote_details_json)),

@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { normalizeMatchFilter, DELETED_NAME } from './db.js';
+import { normalizeMatchFilter, DELETED_NAME, blitzSummary } from './db.js';
 import { preparePlan, prepareCanAdvance, DISCONNECT_WINDOW_MS, REMATCH_SECONDS } from './phase.js';
 import { markDisconnected, disconnectExpired, removePlayer } from './presence.js';
 import { createName } from './names.js';
@@ -495,7 +495,7 @@ export class RoomManager {
         return {
           id: match.id, roomCode: match.roomCode, mode: match.mode, outcome: match.outcome,
           totalRounds: match.totalRounds, convergedRound: match.convergedRound,
-          themeName, startedAt: match.startedAt,
+          themeName, startedAt: match.startedAt, ...(match.blitz ? { blitz: match.blitz } : {}),
           players: match.players.filter((player) => player.uid !== uid)
             .map((player) => ({ name: player.name, ...(player.deleted ? { deleted: true } : {}) })),
           ...(hits ? { hits } : {})
@@ -582,7 +582,7 @@ export class RoomManager {
       id: match.id, roomCode: match.roomCode, mode: match.mode, outcome: match.outcome,
       totalRounds: match.totalRounds, convergedRound: match.convergedRound,
       themeName: match.mode === 'theme' ? THEMES.find((theme) => theme.id === match.themeId)?.name ?? null : null,
-      startedAt: match.startedAt,
+      startedAt: match.startedAt, ...(match.blitz ? { blitz: match.blitz } : {}),
       players: match.players.filter((player) => player.uid !== connection.uid)
         .map((player) => ({ name: player.name, ...(player.deleted ? { deleted: true } : {}) }))
     }));
@@ -1594,6 +1594,10 @@ export function createMemoryDb() {
     const player = players.get(uid);
     return player && !player.deletedAt ? player : undefined;
   };
+  const withBlitz = (view) => {
+    const blitz = blitzSummary(view, view.rounds?.at(-1)?.modeDetails);
+    return blitz ? { ...view, blitz } : view;
+  };
   const membersOf = (match) => (match.players || []).map((player) => ({
     uid: player.uid, seat: player.seat, name: player.name,
     ...(players.get(player.uid)?.deletedAt ? { deleted: true } : {})
@@ -1782,7 +1786,7 @@ export function createMemoryDb() {
         .filter((match) => hiddenFor(uid, match.id) && match.players.some((player) => player.uid === uid))
         .sort((a, b) => b.startedAt - a.startedAt || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0))
         .slice(offset, offset + limit)
-        .map((match) => ({ ...structuredClone(match), players: membersOf(match) }));
+        .map((match) => withBlitz({ ...structuredClone(match), players: membersOf(match) }));
     },
     // 注销只禁用：行都还在，只是不再可读。
     eraseIdentity(uid, now = Date.now()) {
@@ -1836,7 +1840,7 @@ export function createMemoryDb() {
     },
     getMatch(id) {
       const match = matches.get(id);
-      return match ? { ...structuredClone(match), players: membersOf(match) } : undefined;
+      return match ? withBlitz({ ...structuredClone(match), players: membersOf(match) }) : undefined;
     },
     listMatches: () => structuredClone([...matches.values()]),
     countMatchesFor: (uid, filter) => filteredMatches(uid, filter).length,
@@ -1844,7 +1848,7 @@ export function createMemoryDb() {
       return filteredMatches(uid, filter)
         .sort((a, b) => b.startedAt - a.startedAt || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0))
         .slice(offset, offset + limit)
-        .map((match) => ({ ...structuredClone(match), players: membersOf(match) }));
+        .map((match) => withBlitz({ ...structuredClone(match), players: membersOf(match) }));
     },
     close() {}
   };
