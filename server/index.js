@@ -69,9 +69,13 @@ export function createSynconymServer({
     try {
       const pathname = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
       if (pathname === '/healthz') {
-        response.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+        let dbOk = true;
+        if (typeof db.ping === 'function') {
+          try { dbOk = Boolean(db.ping()); } catch { dbOk = false; }
+        }
+        response.writeHead(dbOk ? 200 : 503, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
         response.end(JSON.stringify({
-          status: 'ok', rooms: manager.rooms.size, clients: manager.clients.size,
+          status: dbOk ? 'ok' : 'error', db: dbOk, rooms: manager.rooms.size, clients: manager.clients.size,
           uptime: Math.round(process.uptime())
         }));
         return;

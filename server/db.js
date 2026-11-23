@@ -295,7 +295,10 @@ export function createDatabase(filename = process.env.DB_PATH || resolve('data/s
     return true;
   });
 
+  const pingQuery = db.prepare('SELECT 1 AS ok');
+
   return {
+    ping() { return pingQuery.get()?.ok === 1; },
     getPlayer: (uid) => getPlayer.get(uid),
     // 兼容旧调用：一个 uid 的第一条凭证。
     setCredentialHash(uid, hash) { insertCredential.run(hash, uid, Date.now(), Date.now()); },

@@ -59,9 +59,25 @@ test('健康检查端点返回 200 与运行指标', async (t) => {
   assert.match(response.headers.get('content-type'), /application\/json/);
   const body = await response.json();
   assert.equal(body.status, 'ok');
+  assert.equal(body.db, true);
   assert.equal(body.rooms, 1);
   assert.equal(body.clients, 1);
   assert.equal(typeof body.uptime, 'number');
+});
+
+test('健康检查在数据库不可用时返回 503', async (t) => {
+  const db = createDatabase(':memory:');
+  const { server, wss } = createSynconymServer({ db });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => { for (const ws of wss.clients) ws.terminate(); server.close(); });
+  const port = server.address().port;
+  db.close();
+  const response = await fetch(`http://127.0.0.1:${port}/healthz`);
+  assert.equal(response.status, 503);
+  const body = await response.json();
+  assert.equal(body.status, 'error');
+  assert.equal(body.db, false);
 });
 
 test('健康检查不需要 WebSocket，且不暴露静态文件目录', async (t) => {
