@@ -18,6 +18,8 @@ test('页脚和宽屏顶栏提供站点链接、开始游戏与 Q&A 入口', () 
     const header = html.match(/<nav class="header-nav"[\s\S]*?<\/nav>/)[0];
     const footer = html.match(/<nav class="footer-links"[\s\S]*?<\/nav>/)[0];
     assert.match(header, /href="https:\/\/github\.com\/Lu-Mine\/Synconym"/);
+    assert.match(footer, /href="https:\/\/xlumi\.cn\/"[^>]*target="_blank"[^>]*rel="noopener noreferrer"/);
+    assert.match(footer, /class="footer-xlumi-icon"/);
     assert.match(footer, /href="https:\/\/github\.com\/Lu-Mine\/Synconym"/);
     assert.match(footer, /href="\/\?privacy"/);
     assert.match(footer, inRoom ? /target="_blank"/ : /data-action="open-privacy"/);
