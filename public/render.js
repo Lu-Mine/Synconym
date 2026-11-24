@@ -5,6 +5,17 @@ export function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 }
 
+function readIcpBeian() {
+  if (typeof document === 'undefined') return '';
+  return document.querySelector('meta[name="icp-beian"]')?.getAttribute('content')?.trim() || '';
+}
+
+export function icpBeianMarkup(icpBeian = readIcpBeian()) {
+  const value = String(icpBeian || '').trim();
+  if (!value) return '';
+  return `<a class="footer-privacy footer-icp" href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">${icon('shield-check')}<span>${escapeHtml(value)}</span></a>`;
+}
+
 export function avatarDetails(name) {
   const normalizedName = String(name || '').trim();
   const initial = [...normalizedName][0] || '?';
@@ -372,7 +383,7 @@ export function shellMarkup(inRoom = false, user = null, renameOpen = false) {
       <p class="start-hint">点击空白处关闭</p>
     </section>
   </div>
-  <footer class="site-footer">${brandMarkup()}<nav class="footer-links" aria-label="页脚链接"><a class="footer-privacy" href="https://github.com/Lu-Mine/Synconym" rel="noopener">${icon('github', 'footer-github-icon')}<span>GitHub</span></a><a class="footer-privacy" href="/?privacy" ${inRoom ? 'target="_blank" rel="noopener"' : 'data-action="open-privacy"'}>${icon('shield-check')}<span>隐私政策</span></a><a class="footer-privacy" href="/?qa" ${inRoom ? 'target="_blank" rel="noopener"' : 'data-action="open-qa"'}>${icon('circle-help')}<span>Q&amp;A</span></a></nav></footer>
+  <footer class="site-footer">${brandMarkup()}<nav class="footer-links" aria-label="页脚链接"><a class="footer-privacy" href="https://github.com/Lu-Mine/Synconym" rel="noopener">${icon('github', 'footer-github-icon')}<span>GitHub</span></a><a class="footer-privacy" href="/?privacy" ${inRoom ? 'target="_blank" rel="noopener"' : 'data-action="open-privacy"'}>${icon('shield-check')}<span>隐私政策</span></a><a class="footer-privacy" href="/?qa" ${inRoom ? 'target="_blank" rel="noopener"' : 'data-action="open-qa"'}>${icon('circle-help')}<span>Q&amp;A</span></a>${icpBeianMarkup()}</nav></footer>
   <div id="insane-how-modal" class="rename-modal insane-how-modal" role="dialog" aria-modal="true" aria-label="玩法介绍" hidden inert>
     <button class="rename-modal-backdrop" type="button" data-action="close-insane-how" aria-label="关闭"></button>
     <div class="rename-dialog insane-how-dialog insane-preview" data-mode="">

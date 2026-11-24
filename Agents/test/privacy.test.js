@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { readFile } from 'node:fs/promises';
 import { runInNewContext } from 'node:vm';
-import { homeMarkup, shellMarkup, privacyMarkup } from '../../public/render.js';
+import { homeMarkup, shellMarkup, privacyMarkup, icpBeianMarkup } from '../../public/render.js';
 import { createSynconymServer } from '../../server/index.js';
 import { createDatabase } from '../../server/db.js';
 import { DEFAULT_SETTINGS } from '../../server/rules.js';
@@ -71,4 +71,13 @@ test('许可声明：代码 AGPL-3.0', async () => {
   assert.match(notice, /AGPL-3\.0-only/);
   const pkg = JSON.parse(await readFile(new URL('../../package.json', import.meta.url), 'utf8'));
   assert.equal(pkg.license, 'AGPL-3.0-only');
+});
+
+test('ICP 备案链接仅在传入非空备案号时渲染并转义', () => {
+  assert.equal(icpBeianMarkup(''), '');
+  assert.equal(icpBeianMarkup('   '), '');
+  const html = icpBeianMarkup('TEST-ICP-<001>');
+  assert.match(html, /href="https:\/\/beian\.miit\.gov\.cn\/"/);
+  assert.match(html, /target="_blank" rel="noopener noreferrer"/);
+  assert.match(html, /TEST-ICP-&lt;001&gt;/);
 });

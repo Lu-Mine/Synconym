@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 """Build an immutable, self-contained frontend snapshot from public/."""
+import html as html_lib
+import os
 import pathlib
 import shutil
 import sys
@@ -23,6 +25,12 @@ document = '<html lang="zh-CN">'
 if document not in html:
     raise SystemExit('missing html tag')
 html = html.replace(document, '<html lang="zh-CN" data-build="' + revision + '">')
+icp_beian = os.environ.get('ICP_BEIAN', '').strip()
+if icp_beian:
+    if '</head>' not in html:
+        raise SystemExit('missing </head> tag')
+    meta_tag = '  <meta name="icp-beian" content="' + html_lib.escape(icp_beian, quote=True) + '">\n'
+    html = html.replace('</head>', meta_tag + '</head>', 1)
 index.write_text(html, encoding='utf-8')
 for path in target.rglob('*.js'):
     content = path.read_text(encoding='utf-8')

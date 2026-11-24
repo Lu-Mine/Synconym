@@ -22,6 +22,8 @@ jobs:
       - run: npm ci --registry=https://registry.npmjs.org --replace-registry-host=always
       - run: npm test
       - name: Build frontend and prune production dependencies
+        env:
+          ICP_BEIAN: ${{ vars.ICP_BEIAN }}
         run: |
           set -euo pipefail
           snapshot="$RUNNER_TEMP/frontend-snapshot"

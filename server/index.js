@@ -12,6 +12,10 @@ import { modeCapacity } from './rules.js';
 import { loadConfig } from './config.js';
 import { createMockControls } from './mock.js';
 
+function escapeAttr(value) {
+  return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../public');
 const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json; charset=utf-8' };
@@ -127,9 +131,14 @@ export function createSynconymServer({
       const body = await readFile(filename);
       if (filename === resolve(root, 'index.html')) {
         // 构建号写进页面，客户端靠它判断手里的 HTML 是不是旧的。
+        let html = body.toString('utf8')
+          .replace('<html lang="zh-CN">', `<html lang="zh-CN" data-build="${await currentBuildId()}">`);
+        const icpBeian = process.env.ICP_BEIAN?.trim();
+        if (icpBeian && !html.includes('name="icp-beian"')) {
+          html = html.replace('</head>', `  <meta name="icp-beian" content="${escapeAttr(icpBeian)}">\n</head>`);
+        }
         response.writeHead(200, { 'Content-Type': mime['.html'], 'Cache-Control': 'no-store' });
-        response.end(body.toString('utf8')
-          .replace('<html lang="zh-CN">', `<html lang="zh-CN" data-build="${await currentBuildId()}">`));
+        response.end(html);
         return;
       }
       response.writeHead(200, { 'Content-Type': mime[extname(filename)] || 'application/octet-stream',
