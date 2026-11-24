@@ -223,7 +223,7 @@ button svg {
 .site-header .brand { margin-left: 8px; }
 .header-nav { display: none; }
 .site-nav-link { display: inline-flex; align-items: center; gap: 6px; padding: 8px 10px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--ink-secondary); font-size: 13px; text-decoration: none; white-space: nowrap; }
-.site-nav-link .icon, .site-nav-link img { width: 16px; height: 16px; }
+.site-nav-link .icon, .site-nav-link img { width: 16px; height: 16px; transform: translateY(1px); }
 .site-nav-link:not(:disabled):hover { color: var(--ink); background: var(--card-hover); }
 
 /* 站点主入口：沿用创建房间的渐变与反馈，投影压过旁边的次要链接。
@@ -248,7 +248,7 @@ button svg {
     filter var(--dur-1) var(--ease-out),
     transform var(--dur-1) var(--ease-out);
 }
-.header-start .icon { width: 16px; height: 16px; }
+.header-start .icon { width: 16px; height: 16px; transform: translateY(1px); }
 .header-start:hover { filter: brightness(.92); }
 .header-start:active { transform: translateY(1px) scale(.99); filter: brightness(.84); }
 
@@ -302,6 +302,7 @@ button svg {
 .player-name-row .rename-trigger .icon {
   width: 15px;
   height: 15px;
+  transform: translateY(1px);
 }
 
 /* 顶栏按自身宽度取舍：窄时只留头像 + 笔，够宽才补名字，再够宽才补「改名」文字，最宽才补站点链接 */
@@ -2764,7 +2765,7 @@ body[data-scene="breakVote"] .writing-page[data-screen="breakVote"] .writing-sta
 .footer-links { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px; position: relative; top: 2px; }
 .site-footer .footer-privacy { display: inline-flex; align-items: center; gap: 6px; padding: 7px 9px; border-radius: 8px; color: var(--ink-secondary); white-space: nowrap; font-size: 13px; text-decoration: none; transition: color var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out); }
 .site-footer button.footer-privacy { border: 0; background: transparent; font-family: inherit; }
-.site-footer .footer-privacy .icon, .footer-github-icon, .footer-xlumi-icon { width: 16px; height: 16px; flex: none; }
+.site-footer .footer-privacy .icon, .footer-github-icon, .footer-xlumi-icon { width: 16px; height: 16px; flex: none; transform: translateY(1px); }
 .footer-github-icon { opacity: .68; }
 .footer-xlumi-icon { display: inline-block; background-color: currentColor; opacity: .82; -webkit-mask-image: url("https://xlumi.cn/icon.svg"); mask-image: url("https://xlumi.cn/icon.svg"); -webkit-mask-size: contain; mask-size: contain; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; -webkit-mask-position: center; mask-position: center; }
 .site-footer .footer-privacy:hover { color: var(--ink); background: var(--card-hover); }
