@@ -159,10 +159,6 @@ function insaneCardMode(card) {
   return card?.className.match(/\binsane-card--([\w-]+)/)?.[1] || '';
 }
 
-function isInsaneSplitLayout() {
-  return window.matchMedia('(min-width: 1000px)').matches;
-}
-
 function syncInsanePreviewDOM(root = app) {
   const layout = root.querySelector('.insane-layout');
   if (!layout) return;
@@ -878,8 +874,9 @@ let danmuTrackIndex = 0;
 function renderDanmuItem(message) {
   const container = app.querySelector('#livonym-danmu-container, .livonym-danmu-container');
   if (!container || !message?.text) return;
+  const isMine = Boolean(message.uid && state.uid && message.uid === state.uid);
   const item = document.createElement('div');
-  item.className = 'livonym-danmu-item';
+  item.className = isMine ? 'livonym-danmu-item is-mine' : 'livonym-danmu-item';
   danmuTrackIndex = (danmuTrackIndex + 1) % 3;
   item.style.setProperty('--track', danmuTrackIndex);
   if (message.name) {
@@ -2810,8 +2807,7 @@ app.addEventListener('click', async (event) => {
   if (insaneRow) {
     const card = insaneRow.closest('.insane-card');
     const mode = insaneCardMode(card);
-    if (isInsaneSplitLayout()) event.preventDefault();
-    else if (!card?.querySelector('.insane-description')) event.preventDefault();
+    if (!card?.querySelector('.insane-description')) event.preventDefault();
     if (mode) {
       insaneSelectedMode = mode;
       syncInsanePreviewDOM();

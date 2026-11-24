@@ -788,6 +788,13 @@ test('弹幕容器挂在壳层顶部并配置跨阶段平滑滚动动画', () =>
   assert.match(styles, /@keyframes livonym-danmu-scroll \{[\s\S]*?from \{ transform: translateX\(0\); \}[\s\S]*?to \{ transform: translateX\(calc\(-100vw - 100%\)\); \}/);
 });
 
+test('弹幕组件用绿色区分自己发送的弹幕名字与冒号', () => {
+  const app = readFileSync(new URL('../../public/app.js', import.meta.url), 'utf8');
+  const styles = readFileSync(new URL('../../public/styles.css', import.meta.url), 'utf8');
+  assert.match(app, /const isMine = Boolean\(message\.uid && state\.uid && message\.uid === state\.uid\);\s*const item = document\.createElement\('div'\);\s*item\.className = isMine \? 'livonym-danmu-item is-mine' : 'livonym-danmu-item';/);
+  assert.match(styles, /\.livonym-danmu-item\.is-mine \.livonym-danmu-author,\s*\.livonym-danmu-item\.is-mine \.livonym-danmu-sep\s*\{[\s\S]*?color:\s*var\(--jade-light,\s*#86efac\);/);
+});
+
 test('lvIntro 猜词方标题在出题人名字前渲染头像，出题人标题保持纯文本', () => {
   const describerHtml = livonymMarkup(roomState('lvIntro'));
   assert.match(describerHtml, /<h1>轮到你出题<\/h1>/);

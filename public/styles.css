@@ -4264,19 +4264,19 @@ body.has-insane-gl[data-insane]::before { display: none; }
 .insane-mark--shiritori i:nth-child(3) { top: 27px; left: 20px; width: 24px; height: 9px; border-block: 2px solid #f7e7ff; transform: rotate(-42deg); }
 .insane-mark--livonym i:first-child { top: 16px; left: 5px; }
 .insane-mark--livonym i:nth-child(2) { top: 16px; right: 5px; background: transparent; border: 3px solid var(--mode-b); }
-.insane-mark--livonym i:nth-child(3) { top: 10px; left: 23px; width: 17px; height: 42px; border: 2px solid var(--mode-a); border-radius: 50%; opacity: .7; }
+.insane-mark--livonym i:nth-child(3) { top: 10px; left: 23px; width: 16px; height: 42px; border: 2px solid var(--mode-a); border-radius: 50%; opacity: .7; }
 .insane-mark--impostor i:first-child { top: 16px; left: 6px; }
 .insane-mark--impostor i:nth-child(2) { top: 16px; right: 6px; }
 .insane-mark--impostor i:nth-child(3) { z-index: 1; top: 43px; left: 7.5px; width: 38px; height: 3px; border-radius: 2px; background: var(--mode-surface, #351f30); transform-origin: left center; transform: rotate(-45deg); }
 .insane-mark--blitz i:first-child { top: 9px; left: 9px; }
 .insane-mark--blitz i:nth-child(2) { right: 9px; bottom: 9px; }
 .insane-mark--blitz i:nth-child(3) { top: 15px; left: 20px; width: 22px; height: 31px; background: #513452; clip-path: polygon(55% 0, 8% 55%, 43% 55%, 30% 100%, 94% 37%, 60% 37%, 75% 0); }
-.insane-mark--bridge i:first-child, .insane-mark--bridge i:nth-child(2) { z-index: 1; top: 19px; width: 24px; height: 24px; }
+.insane-mark--bridge i:first-child, .insane-mark--bridge i:nth-child(2) { z-index: 1; top: 15px; width: 24px; height: 24px; }
 .insane-mark--bridge i:first-child { left: 4px; }
 .insane-mark--bridge i:nth-child(2) { right: 4px; mix-blend-mode: normal; }
 .insane-mark--bridge i:nth-child(3) {
   z-index: 0;
-  top: 27px;
+  top: 23px;
   left: 5px;
   width: 52px;
   height: 30px;
@@ -4299,8 +4299,9 @@ body.has-insane-gl[data-insane]::before { display: none; }
 /* 即时竞猜：去掉原生 i 点，由单独的微光圆点替代。 */
 .wm-livonym { display: inline-flex; align-items: baseline; color: #bdcade; }
 .live-char { position: relative; display: inline-block; }
-.live-i-stem { display: inline-block; clip-path: inset(38% 0 0); }
-.live-i::before { content: ''; position: absolute; top: .16em; left: 50%; width: .15em; height: .15em; border-radius: 50%; background: #8af3c6; box-shadow: 0 0 5px #60dfaa, 0 0 10px #60dfaa66; transform: translateX(-50%); }
+.live-i { letter-spacing: 0; }
+.live-i-stem { display: inline-block; clip-path: inset(calc(50% - .198em) -1em -1em -1em); }
+.live-i::before { content: ''; position: absolute; top: calc(50% - .395em); left: 50%; width: .168em; height: .168em; border-radius: 50%; background: #8af3c6; box-shadow: 0 0 5px #60dfaa, 0 0 10px #60dfaa66; transform: translateX(-50%); }
 
 /* 思维卧底：眼睛直接占据 o 的位置。 */
 .wm-impostor { display: inline-flex; align-items: baseline; }
@@ -4339,9 +4340,9 @@ body.has-insane-gl[data-insane]::before { display: none; }
 /* 悬停、键盘焦点与触屏展开共用动效。 */
 .insane-card { --orb-a-motion: translate(0, 0); --orb-b-motion: translate(0, 0); --detail-motion: translate(0, 0); }
 .insane-mark i { transition: transform 440ms var(--ease-out), opacity 360ms ease, filter 360ms ease; }
-.insane-mark i:first-child { transform: var(--orb-a-motion); }
-.insane-mark i:nth-child(2) { transform: var(--orb-b-motion); }
-.insane-mark i:nth-child(3) { transform: var(--detail-motion); }
+.insane-card .insane-mark i:first-child { transform: var(--orb-a-motion); }
+.insane-card .insane-mark i:nth-child(2) { transform: var(--orb-b-motion); }
+.insane-card .insane-mark i:nth-child(3) { transform: var(--detail-motion); }
 .insane-card--shiritori { --detail-motion: rotate(-42deg); }
 .insane-card--impostor { --detail-motion: rotate(-45deg); }
 
@@ -4575,21 +4576,20 @@ body.has-insane-card-motion .insane-card::after {
     grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
     gap: 24px;
     align-items: start;
-    min-height: 720px;
+    min-height: 872px;
   }
   .insane-card::after { display: none; }
-  .insane-card .insane-disclosure,
-  .insane-card .insane-description,
   .insane-how-tag,
   .insane-how-modal { display: none; }
   .insane-card-row {
-    grid-template-columns: 56px minmax(0, 1fr) auto 116px;
+    grid-template-columns: 56px minmax(0, 1fr) auto 116px 20px;
     gap: 14px;
     min-height: 98px;
     padding: 18px 20px;
   }
+  .insane-description { margin: 0 20px; padding: 0 0 20px; max-width: none; }
   .insane-card > .insane-create,
-  .insane-card > .insane-create:disabled { top: 31px; right: 20px; }
+  .insane-card > .insane-create:disabled { top: 31px; right: 54px; }
   .insane-card.is-selected,
   .insane-layout[data-selected="blitz"] .insane-card--blitz,
   .insane-layout[data-selected="livonym"] .insane-card--livonym,
@@ -5139,6 +5139,10 @@ body[data-insane] .button.primary.is-correct:disabled { color: #071026; backgrou
   font-weight: 600;
   margin-left: -4px;
   line-height: 1.3;
+}
+.livonym-danmu-item.is-mine .livonym-danmu-author,
+.livonym-danmu-item.is-mine .livonym-danmu-sep {
+  color: var(--jade-light, #86efac);
 }
 .livonym-danmu-text {
   color: #f8fafc;
@@ -6354,7 +6358,8 @@ body:has(.match-detail-page[data-mode="livonym"]) .livonym-secret {
 :is(.insane-preview, .insane-how-dialog) .story-demo .stage-step.is-current { color: var(--mode-a); }
 .livonym-demo .livonym-demo-panel { display: grid; gap: 12px; min-width: 0; }
 .livonym-demo .livonym-stream { white-space: normal; }
-.livonym-demo .guessed-tags:empty { display: none; }
+.livonym-demo .guessed-tags { min-height: 30px; }
+.livonym-demo .guessed-tags:empty { display: flex; visibility: hidden; }
 .livonym-demo .livonym-secret { text-shadow: 0 0 28px color-mix(in srgb, var(--mode-a) 45%, transparent); }
 .livonym-demo .livonym-caret { background: var(--mode-a); box-shadow: 0 0 8px var(--mode-a); }
 .livonym-demo .livonym-score-rank { color: var(--mode-a); background: color-mix(in srgb, var(--mode-a) 16%, transparent); }

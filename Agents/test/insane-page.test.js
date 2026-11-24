@@ -162,8 +162,8 @@ test('狂意卡片英文主字标大于中文，搭桥图形位于球体后方�
   const css = await readFile(new URL('../../public/styles.css', import.meta.url), 'utf8');
   assert.match(css, /\.insane-card-title strong\s*\{[^}]*font-size:\s*14px/);
   assert.match(css, /\.insane-card-title > \.insane-wordmark\s*\{[^}]*font-size:\s*20px/);
-  assert.match(css, /\.insane-mark--bridge i:first-child,\s*\.insane-mark--bridge i:nth-child\(2\)\s*\{[^}]*z-index:\s*1;[^}]*top:\s*19px/);
-  assert.match(css, /\.insane-mark--bridge i:nth-child\(3\)\s*\{[^}]*z-index:\s*0;[^}]*top:\s*27px/);
+  assert.match(css, /\.insane-mark--bridge i:first-child,\s*\.insane-mark--bridge i:nth-child\(2\)\s*\{[^}]*z-index:\s*1;[^}]*top:\s*15px/);
+  assert.match(css, /\.insane-mark--bridge i:nth-child\(3\)\s*\{[^}]*z-index:\s*0;[^}]*top:\s*23px/);
 });
 
 test('字标保留新装饰结构并统一继承全站字体', async () => {
@@ -292,7 +292,7 @@ test('狂意大厅宽屏双列：左侧列表与右侧介绍面板同步悬停�
   assert.match(css, /\.insane-preview\s*\{\s*display:\s*none;\s*\}/);
   assert.match(css, /@media \(min-width: 1000px\)\s*\{[\s\S]*?\.app:has\(\.insane-page\)\s*\{\s*--app-w:\s*min\(100% - 64px, 1120px\);/);
   assert.match(css, /\.insane-layout\s*\{[^}]*display:\s*grid;[^}]*grid-template-columns:\s*minmax\(0, 1\.08fr\) minmax\(0, 1fr\)/);
-  assert.match(css, /\.insane-card \.insane-disclosure,\s*\.insane-card \.insane-description,\s*\.insane-how-tag,\s*\.insane-how-modal\s*\{\s*display:\s*none;\s*\}/);
+  assert.match(css, /\.insane-how-tag,\s*\.insane-how-modal\s*\{\s*display:\s*none;\s*\}/);
   assert.ok(css.lastIndexOf('.insane-how-tag,') > css.indexOf('.insane-how-tag {'));
   assert.match(css, /\.insane-preview\s*\{[^}]*position:\s*sticky;[^}]*top:\s*20px;/);
 
@@ -337,7 +337,7 @@ test('狂意大厅宽屏双列：左侧列表与右侧介绍面板同步悬停�
   assert.match(app, /app\.addEventListener\('mouseout'/);
   assert.match(app, /app\.addEventListener\('focusin'/);
   assert.match(app, /app\.addEventListener\('focusout'/);
-  assert.match(app, /if \(isInsaneSplitLayout\(\)\) event\.preventDefault\(\)/);
+  assert.match(app, /if \(!card\?\.querySelector\('\.insane-description'\)\) event\.preventDefault\(\)/);
 });
 
 test('狂意大厅窄屏卡片与宽屏右侧预览共用像素晶格斜向像素雨画布', async () => {
