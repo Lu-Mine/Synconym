@@ -2118,6 +2118,11 @@ const socket = new Socket({
     awaitingRemoved = false;
     state.deviceCandidates = null;
     syncDeviceClaim();
+    if (message?.switched && profileOpen) {
+      toast(`已切换至 ${message.name || message.uid}`);
+      requestProfile(1);
+      return;
+    }
     // 换身份后当前页已经是别人的档案了，直接回首页：旧身份若没人认得回来，提示里说清楚。
     profileOpen = false;
     if (location.search) history.replaceState(null, '', APP_ROOT);
@@ -3007,6 +3012,33 @@ app.addEventListener('click', async (event) => {
     if (!state.profile?.user) return;
     try { await navigator.clipboard.writeText(state.profile.user.uid); toast('UID 已复制'); }
     catch { toast('请手动复制 UID'); }
+    return;
+  }
+  if (button.dataset.action === 'lumi-login') {
+    event.preventDefault();
+    location.assign(`/api/auth/login?redirectTo=${encodeURIComponent(`${APP_ROOT}?me`)}`);
+    return;
+  }
+  if (button.dataset.action === 'lumi-logout') {
+    event.preventDefault();
+    try { await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' }); } catch { /* ignore */ }
+    location.assign(`${APP_ROOT}?me`);
+    return;
+  }
+  if (button.dataset.action === 'lumi-link') {
+    event.preventDefault();
+    socket.send({ type: 'lumiLink' }, true);
+    return;
+  }
+  if (button.dataset.action === 'lumi-unlink') {
+    event.preventDefault();
+    socket.send({ type: 'lumiUnlink' }, true);
+    return;
+  }
+  if (button.dataset.action === 'lumi-switch-uid') {
+    event.preventDefault();
+    const uid = button.dataset.uid || '';
+    if (uid) socket.send({ type: 'lumiSwitchUid', uid }, true);
     return;
   }
 

@@ -56,9 +56,10 @@ function randomString(chars, length, random) {
 
 export class RoomManager {
   constructor({ db = createMemoryDb(), random = Math.random, maxRooms = Infinity,
-    publicUrl = process.env.PUBLIC_URL || '', identity = {} } = {}) {
+    publicUrl = process.env.PUBLIC_URL || '', identity = {}, lumiEnabled = false } = {}) {
     this.db = db;
     this.publicUrl = publicUrl;
+    this.lumiEnabled = Boolean(lumiEnabled);
     this.random = random;
     this.maxRooms = maxRooms;
     // 设备采纳策略：auto 静默沿用，confirm 每次都要确认。
@@ -210,6 +211,12 @@ export class RoomManager {
     connection.ws.send(JSON.stringify({
       type: 'state', uid: connection.uid, user: { uid: user.uid, name: user.name },
       publicUrl: this.publicUrl?.replace(/\/$/, '') || undefined,
+      lumi: {
+        enabled: this.lumiEnabled,
+        user: connection.lumiUser
+          ? { sub: connection.lumiUser.sub, name: connection.lumiUser.name, username: connection.lumiUser.username }
+          : null
+      },
       recentRoom: this.recentRoomFor(connection.uid),
       room: room ? {
         code: room.code, mode: room.mode, themeId: room.themeId ?? null, themeName: room.themeName ?? null,
@@ -268,12 +275,14 @@ export class RoomManager {
     return collectDeviceKeys(this.db, { deviceKey: connection.deviceKey, weakKey: connection.weakKey });
   }
 
-  // 沿用设备上已有的身份：只接受本设备（含弱指纹关联）已经绑定过的 uid。
+  // 沿用设备上或统一账号下已有的身份。
   claimDevice(connection, uid) {
     const key = connection.deviceKey;
-    if (!key || typeof uid !== 'string' || uid === connection.uid) { this.sendState(connection); return; }
-    const keys = this.deviceKeysFor(connection);
-    if (!keys.some((k) => this.db.getDeviceLinks(k).some((link) => link.uid === uid)) || !this.db.getPlayer(uid)) {
+    if (typeof uid !== 'string' || uid === connection.uid) { this.sendState(connection); return; }
+    const keys = key ? this.deviceKeysFor(connection) : [];
+    const deviceOwned = keys.some((k) => this.db.getDeviceLinks(k).some((link) => link.uid === uid));
+    const lumiOwned = Boolean(connection.lumiSub && this.db.isUidLinkedToLumi?.(connection.lumiSub, uid));
+    if ((!deviceOwned && !lumiOwned) || !this.db.getPlayer(uid)) {
       throw new Error('这台设备没有记录过这个身份');
     }
     const previous = connection.uid;
@@ -282,11 +291,13 @@ export class RoomManager {
     if (this.clients.get(previous) === connection) this.clients.delete(previous);
     // 放弃的那个新身份不该继续占着设备。
     for (const k of keys) this.db.unlinkDevice(k, previous);
+    if (connection.lumiSub && !lumiOwned) this.db.unlinkLumi?.(connection.lumiSub, previous);
     if (connection.credentialHash) this.db.disableCredential(connection.credentialHash);
     connection.uid = uid;
     this.clients.set(uid, connection);
     this.db.touch(uid);
-    this.db.linkDevice(key, uid, 'claimed');
+    if (key) this.db.linkDevice(key, uid, 'claimed');
+    if (connection.lumiSub && lumiOwned) this.db.touchLumiLink?.(connection.lumiSub, uid);
     const credential = this.issueCredential?.(uid);
     connection.credentialHash = credentialDigest(credential);
     // 换过去之后，刚才那个身份如果没人能认回，就地注销。
@@ -294,6 +305,50 @@ export class RoomManager {
     const user = this.db.getPlayer(uid);
     this.sendTo(connection, { type: 'identity', uid, credential, name: user?.name, serverNow: Date.now() });
     this.sendState(connection, null);
+  }
+
+  linkLumi(connection) {
+    if (!connection.lumiSub) throw new Error('请先登录 xLumi ID');
+    if (connection.roomCode) throw new Error('请先退出房间再管理账号关联');
+    this.db.linkLumi?.(connection.lumiSub, connection.uid, connection.lumiUser || {});
+    this.sendProfile(connection, 1);
+    this.sendTo(connection, { type: 'toast', message: '已关联到 xLumi ID' });
+  }
+
+  unlinkLumi(connection) {
+    if (!connection.lumiSub) throw new Error('请先登录 xLumi ID');
+    if (connection.roomCode) throw new Error('请先退出房间再管理账号关联');
+    this.db.unlinkLumi?.(connection.lumiSub, connection.uid);
+    this.sendProfile(connection, 1);
+    this.sendTo(connection, { type: 'toast', message: '已解除当前 UID 与 xLumi ID 的关联' });
+  }
+
+  switchLumiUid(connection, uid) {
+    if (!connection.lumiSub) throw new Error('请先登录 xLumi ID');
+    if (connection.roomCode) throw new Error('请先退出房间再切换 UID');
+    if (typeof uid !== 'string' || uid === connection.uid) {
+      this.sendProfile(connection, 1);
+      return;
+    }
+    if (!this.db.isUidLinkedToLumi?.(connection.lumiSub, uid) || !this.db.getPlayer(uid)) {
+      throw new Error('当前 xLumi ID 下没有这个 UID');
+    }
+    const previous = connection.uid;
+    delete connection.removedPage;
+    this.evictUidFromRooms(previous, connection);
+    if (this.clients.get(previous) === connection) this.clients.delete(previous);
+    connection.uid = uid;
+    this.clients.set(uid, connection);
+    this.db.touch(uid);
+    this.db.touchLumiLink?.(connection.lumiSub, uid);
+    if (connection.deviceKey) this.db.linkDevice(connection.deviceKey, uid, 'lumi');
+    const credential = this.issueCredential?.(uid);
+    connection.credentialHash = credentialDigest(credential);
+    this.dropIfOrphaned(previous);
+    const user = this.db.getPlayer(uid);
+    this.sendTo(connection, { type: 'identity', uid, credential, name: user?.name, switched: true, serverNow: Date.now() });
+    this.sendState(connection, null);
+    this.sendProfile(connection, 1);
   }
 
   // 用户否认卡片上的身份：记下这台设备的不认领，之后不再提示。
@@ -314,6 +369,7 @@ export class RoomManager {
       this.db.unlinkDevice(k, previous);
       this.db.rejectDevice(k, previous);
     }
+    if (connection.lumiSub) this.db.unlinkLumi?.(connection.lumiSub, previous);
     delete connection.removedPage;
     // 本浏览器手里的旧凭证从此没人再用，直接失效。
     if (connection.credentialHash) this.db.disableCredential(connection.credentialHash);
@@ -414,7 +470,7 @@ export class RoomManager {
   }
 
   // 档案：身份、改名历史与分页后的对局记录，只发给发起请求的人。
-  profileFor(uid, page = 1, filter) {
+  profileFor(uid, page = 1, filter, connection = null) {
     filter = normalizeMatchFilter(filter);
     const user = this.db.getProfile(uid);
     if (!user) throw new Error('身份不存在');
@@ -435,15 +491,28 @@ export class RoomManager {
         };
       });
     // soleOwner：脱离后这个身份就再没人能认回，前台据此改用会注销的文案。
-    const soleOwner = this.db.countCredentials(uid) <= 1 && this.db.countLinkedDevices(uid) <= 1;
+    const lumiSub = connection?.lumiSub || null;
+    const lumiCount = this.db.countLumiLinks?.(uid) ?? 0;
+    const linkedToCurrentLumi = Boolean(lumiSub && this.db.isUidLinkedToLumi?.(lumiSub, uid));
+    const soleOwner = this.db.countCredentials(uid) <= 1
+      && this.db.countLinkedDevices(uid) <= 1
+      && (linkedToCurrentLumi ? lumiCount <= 1 : lumiCount === 0);
+    const lumi = {
+      enabled: this.lumiEnabled,
+      user: connection?.lumiUser
+        ? { sub: connection.lumiUser.sub, name: connection.lumiUser.name, username: connection.lumiUser.username }
+        : null,
+      linked: linkedToCurrentLumi,
+      identities: lumiSub ? (this.db.getLumiLinks?.(lumiSub) || []) : []
+    };
     return { user: { ...user, soleOwner }, nameHistory: this.db.getNameHistory(uid, PROFILE_NAME_HISTORY),
       matches, page: current, pageSize: PROFILE_PAGE_SIZE, total, filter,
-      removed: this.db.countHiddenMatches(uid) };
+      removed: this.db.countHiddenMatches(uid), lumi };
   }
 
   sendProfile(connection, page, filter) {
     if (connection.ws?.readyState !== 1) return;
-    connection.ws.send(JSON.stringify({ type: 'profile', profile: this.profileFor(connection.uid, page, filter), serverNow: Date.now() }));
+    connection.ws.send(JSON.stringify({ type: 'profile', profile: this.profileFor(connection.uid, page, filter, connection), serverNow: Date.now() }));
   }
 
   sendMatch(connection, id) {
@@ -1131,6 +1200,9 @@ export class RoomManager {
     // 设备认领与记录删除同样不占写操作限流：都是本人对自己的档案动手。
     if (type === 'claimDevice') { this.claimDevice(connection, message.uid); return; }
     if (type === 'rejectDevice') { this.rejectDevice(connection, message.uid); return; }
+    if (type === 'lumiLink') { this.linkLumi(connection); return; }
+    if (type === 'lumiUnlink') { this.unlinkLumi(connection); return; }
+    if (type === 'lumiSwitchUid') { this.switchLumiUid(connection, message.uid); return; }
     if (type === 'leaveIdentity' || type === 'resetDeviceBinding' || type === 'resetIdentity') { this.leaveIdentity(connection); return; }
     if (type === 'deleteMatch') { this.removeMatch(connection, message.id); return; }
     if (type === 'restoreMatch') { this.restoreMatch(connection, message.id); return; }
@@ -1439,10 +1511,13 @@ export function createMemoryDb() {
   const links = new Map();
   const rejections = new Map();
   const hidden = new Map();
+  const lumiLinks = new Map();
+  const lumiRevocations = new Map();
   // 与 SQLite 同一语义：注销只把行标记成失效，不物理删除。
   const disabled = { nameHistory: new Set(), credentials: new Set(), links: new Set(), rejections: new Set(), hidden: new Set() };
   const hiddenFor = (uid, matchId) => hidden.has(hiddenKey(uid, matchId)) && !disabled.hidden.has(hiddenKey(uid, matchId));
   const linkKey = (deviceKey, uid) => `${deviceKey}|${uid}`;
+  const lumiKey = (sub, uid) => `${sub}|${uid}`;
   const hiddenKey = (uid, matchId) => `${uid}|${matchId}`;
   const credentialKey = (hash) => (Buffer.isBuffer(hash) ? hash.toString('hex') : String(hash));
   const alive = (uid) => {
@@ -1514,8 +1589,57 @@ export function createMemoryDb() {
     ).size,
     hasOwner(uid) {
       for (const [key, owner] of credentials) if (owner === uid && !disabled.credentials.has(key)) return true;
-      return this.countLinkedDevices(uid) > 0;
+      if (this.countLinkedDevices(uid) > 0) return true;
+      return this.countLumiLinks(uid) > 0;
     },
+    linkLumi(sub, uid, { name = null, username = null } = {}, now = Date.now()) {
+      const key = lumiKey(sub, uid);
+      const prev = lumiLinks.get(key);
+      lumiLinks.set(key, { lumiSub: sub, uid, boundAt: prev?.boundAt ?? now, lastSeen: now, lumiName: name ?? prev?.lumiName ?? null, lumiUsername: username ?? prev?.lumiUsername ?? null, disabledAt: null });
+    },
+    touchLumiLink(sub, uid, now = Date.now()) {
+      const link = lumiLinks.get(lumiKey(sub, uid));
+      if (link && link.disabledAt == null) link.lastSeen = now;
+    },
+    unlinkLumi(sub, uid, now = Date.now()) {
+      const link = lumiLinks.get(lumiKey(sub, uid));
+      if (link && link.disabledAt == null) link.disabledAt = now;
+    },
+    getLumiLinkState(sub, uid) {
+      const link = lumiLinks.get(lumiKey(sub, uid));
+      if (!link) return 'none';
+      return link.disabledAt == null ? 'linked' : 'unlinked';
+    },
+    isUidLinkedToLumi(sub, uid) {
+      const link = lumiLinks.get(lumiKey(sub, uid));
+      return Boolean(link && link.disabledAt == null);
+    },
+    getLumiLinks(sub) {
+      return [...lumiLinks.values()]
+        .filter((link) => link.lumiSub === sub && link.disabledAt == null && alive(link.uid))
+        .sort((a, b) => b.lastSeen - a.lastSeen || b.boundAt - a.boundAt)
+        .map((link) => {
+          const p = players.get(link.uid);
+          return {
+            uid: link.uid,
+            name: p.name,
+            createdAt: p.createdAt,
+            boundAt: link.boundAt,
+            lastSeen: link.lastSeen,
+            matchCount: filteredMatches(link.uid).length
+          };
+        });
+    },
+    countLumiLinks: (uid) => [...lumiLinks.values()].filter((link) => link.uid === uid && link.disabledAt == null).length,
+    recordLumiRevocation(sub, sessionVersion, revokedBefore = Date.now()) {
+      const prev = lumiRevocations.get(sub);
+      lumiRevocations.set(sub, {
+        sub,
+        session_version: Math.max(prev?.session_version ?? 0, Number(sessionVersion) || 0),
+        revoked_before: Math.max(prev?.revoked_before ?? 0, revokedBefore)
+      });
+    },
+    getLumiRevocation: (sub) => lumiRevocations.get(sub),
     listOwnerlessPlayers(before) {
       return [...players.values()]
         .filter((player) => !player.deletedAt && player.createdAt < before && !this.hasOwner(player.uid))
@@ -1599,6 +1723,7 @@ export function createMemoryDb() {
       disabled.nameHistory.add(uid);
       for (const [key, owner] of credentials) if (owner === uid) disabled.credentials.add(key);
       for (const [key, link] of links) if (link.uid === uid) disabled.links.add(key);
+      for (const link of lumiLinks.values()) if (link.uid === uid && link.disabledAt == null) link.disabledAt = now;
       for (const key of rejections.keys()) if (key.endsWith(`|${uid}`)) disabled.rejections.add(key);
       for (const key of hidden.keys()) if (key.startsWith(`${uid}|`)) disabled.hidden.add(key);
       const erase = (value) => { if (value && typeof value === 'object' && uid in value) value[uid] = null; };

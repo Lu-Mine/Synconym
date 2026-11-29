@@ -2757,6 +2757,20 @@ body[data-scene="breakVote"] .writing-page[data-screen="breakVote"] .writing-sta
 .profile-pager { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; }
 .profile-page-count { color: var(--ink-secondary); font-size: 13px; }
 .profile-privacy { color: var(--ink-secondary); font-size: 12px; line-height: 1.7; }
+.profile-lumi { margin-bottom: 0; display: flex; flex-direction: column; gap: 12px; }
+.profile-lumi-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.profile-lumi-copy { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1 1 220px; }
+.profile-lumi-copy h2 { display: flex; align-items: center; gap: 7px; margin: 0; font-size: 15px; font-weight: 620; color: var(--ink); }
+.profile-lumi-copy p { margin: 0; color: var(--ink-secondary); font-size: 12px; line-height: 1.5; }
+.profile-lumi-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.profile-lumi-others { padding-top: 12px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
+.profile-lumi-others-label { margin: 0; font-size: 12px; color: var(--ink-secondary); font-weight: 550; }
+.profile-lumi-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.profile-lumi-item { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: var(--radius-sm); background: var(--bg); }
+.profile-lumi-avatar { width: 32px; height: 32px; border-radius: 10px; font-size: 13px; flex-shrink: 0; }
+.profile-lumi-item-meta { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.profile-lumi-item-meta strong { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.profile-lumi-item-meta span { font-size: 12px; color: var(--ink-secondary); }
 .profile-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 @media (max-width: 480px) { .profile-actions .button { flex: 1 1 auto; } }
 
@@ -3127,8 +3141,9 @@ body[data-scene="breakVote"] .writing-page[data-screen="breakVote"] .writing-sta
   .result-page > .result-main { grid-column: 1; }
   .result-page .surface-block { margin-bottom: 0; }
 
-  .profile-page { grid-template-areas: 'identity history' 'privacy history' 'actions history' '. history'; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); grid-template-rows: auto auto auto 1fr; }
+  .profile-page { grid-template-areas: 'identity history' 'lumi history' 'privacy history' 'actions history' '. history'; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); grid-template-rows: auto auto auto auto 1fr; }
   .profile-identity { grid-area: identity; }
+  .profile-lumi { grid-area: lumi; }
   .profile-history { grid-area: history; }
   .profile-privacy { grid-area: privacy; }
   .profile-actions { grid-area: actions; }

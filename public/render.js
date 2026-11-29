@@ -36,6 +36,7 @@ export function avatarMarkup(name, className = '', { deleted = false } = {}) {
 const DEVICE_CLAIM_HINTS = Object.freeze({
   playing: '这个身份正在另一处游玩。接管会让那边断开。',
   multiple: '这台设备上用过多个身份，选一个继续。',
+  'lumi-multiple': '当前 xLumi ID 下有多个关联身份，选一个继续。',
   confirm: '这台设备上用过这个身份，确认一下是不是你。'
 });
 
@@ -787,6 +788,51 @@ export function profileMarkup(state) {
           : '<p class="profile-empty">没有已移除的记录。移除后的对局会出现在这里，随时可以恢复。</p>'}
       </div>`
     : '';
+  const lumi = profile.lumi;
+  const lumiOtherIdentities = Array.isArray(lumi?.identities)
+    ? lumi.identities.filter((item) => item && item.uid && item.uid !== user.uid)
+    : [];
+  const lumiSection = lumi?.enabled
+    ? `<section class="surface-block profile-lumi" aria-label="xLumi ID 账号关联">
+        ${lumi.user
+          ? `<div class="profile-lumi-head">
+              <div class="profile-lumi-copy">
+                <h2><span class="footer-xlumi-icon" aria-hidden="true"></span><span>${escapeHtml(lumi.user.name || lumi.user.username || 'xLumi ID')}</span></h2>
+                <p>${lumi.user.username ? `@${escapeHtml(lumi.user.username)} · ` : ''}${lumi.linked ? '已关联当前 UID，跨设备可找回对局与词轨' : '当前 UID 尚未关联到此账号'}</p>
+              </div>
+              <div class="profile-lumi-actions">
+                ${lumi.linked
+                  ? `<button class="button secondary" type="button" data-action="lumi-unlink">${icon('x')}<span>解绑此 UID</span></button>`
+                  : `<button class="button primary" type="button" data-action="lumi-link">${icon('check')}<span>关联此 UID</span></button>`}
+                <button class="button secondary" type="button" data-action="lumi-logout">${icon('log-out')}<span>退出账号</span></button>
+              </div>
+            </div>
+            ${lumiOtherIdentities.length
+              ? `<div class="profile-lumi-others">
+                  <p class="profile-lumi-others-label">名下其他 UID</p>
+                  <ul class="profile-lumi-list">
+                    ${lumiOtherIdentities.map((item) => `<li class="profile-lumi-item">
+                      ${avatarMarkup(item.name, 'profile-lumi-avatar')}
+                      <div class="profile-lumi-item-meta">
+                        <strong>${escapeHtml(item.name)}</strong>
+                        <span>UID：${escapeHtml(item.uid)} · ${Number(item.matchCount || 0)} 局</span>
+                      </div>
+                      <button class="button secondary" type="button" data-action="lumi-switch-uid" data-uid="${escapeHtml(item.uid)}">${icon('rotate-ccw')}<span>切换</span></button>
+                    </li>`).join('')}
+                  </ul>
+                </div>`
+              : ''}`
+          : `<div class="profile-lumi-head">
+              <div class="profile-lumi-copy">
+                <h2><span class="footer-xlumi-icon" aria-hidden="true"></span><span>xLumi ID</span></h2>
+                <p>可选关联统一账号，换设备或清缓存后仍可找回当前 UID 与历史词轨。</p>
+              </div>
+              <div class="profile-lumi-actions">
+                <button class="button secondary" type="button" data-action="lumi-login">${icon('user')}<span>关联 xLumi ID</span></button>
+              </div>
+            </div>`}
+      </section>`
+    : '';
   return `<div class="page profile-page" data-screen="profile">
     <section class="surface-block profile-identity">
       ${avatarMarkup(user.name, 'profile-avatar')}
@@ -796,6 +842,7 @@ export function profileMarkup(state) {
         <p class="profile-meta">${icon('clock')}<span>加入于 ${escapeHtml(profileDate(user.createdAt))}${former.length ? ` · 曾用名 ${escapeHtml(former.join('、'))}` : ''}</span></p>
       </div>
     </section>
+    ${lumiSection}
     <p class="profile-privacy">这台设备上换浏览器也会认出你。服务器保存凭证的哈希值、名字和完成过的对局记录。</p>
     <div class="profile-actions">
       <button class="button secondary" type="button" data-action="back">${icon('arrow-left')}<span>返回</span></button>

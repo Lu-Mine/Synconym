@@ -133,6 +133,23 @@ export function createDatabase(filename = process.env.DB_PATH || resolve('data/s
       uid TEXT NOT NULL, match_id TEXT NOT NULL, hidden_at INTEGER NOT NULL, disabled_at INTEGER,
       PRIMARY KEY (uid, match_id)
     );
+    CREATE TABLE IF NOT EXISTS lumi_links (
+      lumi_sub TEXT NOT NULL,
+      uid TEXT NOT NULL,
+      bound_at INTEGER NOT NULL,
+      last_seen INTEGER NOT NULL,
+      lumi_name TEXT,
+      lumi_username TEXT,
+      disabled_at INTEGER,
+      PRIMARY KEY (lumi_sub, uid)
+    );
+    CREATE INDEX IF NOT EXISTS idx_lumi_links_uid ON lumi_links(uid);
+    CREATE INDEX IF NOT EXISTS idx_lumi_links_sub ON lumi_links(lumi_sub);
+    CREATE TABLE IF NOT EXISTS lumi_revocations (
+      sub TEXT PRIMARY KEY,
+      session_version INTEGER NOT NULL,
+      revoked_before INTEGER NOT NULL
+    );
   `);
   // 注销只禁用数据，不物理删除行；旧库补上标记列。
   for (const table of ['name_history', 'credentials', 'device_links', 'device_rejections', 'match_hidden']) {
@@ -223,10 +240,36 @@ export function createDatabase(filename = process.env.DB_PATH || resolve('data/s
     FROM device_links l LEFT JOIN devices d ON d.device_key = l.device_key
     WHERE l.uid = ? AND l.disabled_at IS NULL`);
   const ownedCredential = db.prepare('SELECT 1 AS hit FROM credentials WHERE uid = ? AND disabled_at IS NULL LIMIT 1');
+  const ownedLumi = db.prepare('SELECT 1 AS hit FROM lumi_links WHERE uid = ? AND disabled_at IS NULL LIMIT 1');
   const ownerlessPlayers = db.prepare(`SELECT pl.uid FROM players pl
     WHERE pl.deleted_at IS NULL AND pl.created_at < ?
       AND NOT EXISTS (SELECT 1 FROM credentials c WHERE c.uid = pl.uid AND c.disabled_at IS NULL)
-      AND NOT EXISTS (SELECT 1 FROM device_links l WHERE l.uid = pl.uid AND l.disabled_at IS NULL)`);
+      AND NOT EXISTS (SELECT 1 FROM device_links l WHERE l.uid = pl.uid AND l.disabled_at IS NULL)
+      AND NOT EXISTS (SELECT 1 FROM lumi_links lu WHERE lu.uid = pl.uid AND lu.disabled_at IS NULL)`);
+  const upsertLumiLink = db.prepare(`INSERT INTO lumi_links (lumi_sub, uid, bound_at, last_seen, lumi_name, lumi_username, disabled_at)
+    VALUES (?, ?, ?, ?, ?, ?, NULL)
+    ON CONFLICT(lumi_sub, uid) DO UPDATE SET last_seen = excluded.last_seen,
+      lumi_name = COALESCE(excluded.lumi_name, lumi_links.lumi_name),
+      lumi_username = COALESCE(excluded.lumi_username, lumi_links.lumi_username),
+      disabled_at = NULL`);
+  const touchLumiLinkStmt = db.prepare('UPDATE lumi_links SET last_seen = ? WHERE lumi_sub = ? AND uid = ? AND disabled_at IS NULL');
+  const disableLumiLinkStmt = db.prepare('UPDATE lumi_links SET disabled_at = ? WHERE lumi_sub = ? AND uid = ? AND disabled_at IS NULL');
+  const disableLumiLinksFor = db.prepare('UPDATE lumi_links SET disabled_at = ? WHERE uid = ? AND disabled_at IS NULL');
+  const lumiLinkRowStmt = db.prepare('SELECT lumi_sub, uid, bound_at, last_seen, disabled_at FROM lumi_links WHERE lumi_sub = ? AND uid = ?');
+  const lumiLinksBySubStmt = db.prepare(`SELECT l.uid, p.name, p.created_at, l.bound_at, l.last_seen,
+      (SELECT COUNT(*) FROM match_players mp WHERE mp.uid = l.uid
+        AND NOT EXISTS (SELECT 1 FROM match_hidden h WHERE h.uid = l.uid AND h.match_id = mp.match_id AND h.disabled_at IS NULL)) AS match_count
+    FROM lumi_links l
+    JOIN players p ON p.uid = l.uid
+    WHERE l.lumi_sub = ? AND l.disabled_at IS NULL AND p.deleted_at IS NULL
+    ORDER BY l.last_seen DESC, l.bound_at DESC`);
+  const countLumiLinksStmt = db.prepare('SELECT COUNT(*) AS total FROM lumi_links WHERE uid = ? AND disabled_at IS NULL');
+  const upsertLumiRevocationStmt = db.prepare(`INSERT INTO lumi_revocations (sub, session_version, revoked_before)
+    VALUES (?, ?, ?)
+    ON CONFLICT(sub) DO UPDATE SET
+      session_version = MAX(lumi_revocations.session_version, excluded.session_version),
+      revoked_before = MAX(lumi_revocations.revoked_before, excluded.revoked_before)`);
+  const getLumiRevocationStmt = db.prepare('SELECT sub, session_version, revoked_before FROM lumi_revocations WHERE sub = ?');
 
   // 记录隐藏：只影响提出隐藏的人，同局其他人照旧。
   const hideMatchRow = db.prepare(`INSERT INTO match_hidden (uid, match_id, hidden_at, disabled_at) VALUES (?, ?, ?, NULL)
@@ -269,6 +312,7 @@ export function createDatabase(filename = process.env.DB_PATH || resolve('data/s
     disableRejectionsFor.run(now, uid);
     disableHiddenFor.run(now, uid);
     disableLinksFor.run(now, uid);
+    disableLumiLinksFor.run(now, uid);
     anonymizeParticipant.run(DELETED_NAME, uid);
     // 词、标记、投票的槽位留着，内容换成 null，渲染时显示为空。
     const erase = (value) => { if (uid in value) value[uid] = null; };
@@ -324,8 +368,45 @@ export function createDatabase(filename = process.env.DB_PATH || resolve('data/s
     isDeviceRejected(deviceKey, uid) { return Boolean(rejectedLink.get(deviceKey, uid)); },
     disableCredential(hash, now = Date.now()) { disableCredentialHash.run(now, hash); },
     countLinkedDevices(uid) { return linkedDevicesOf.get(uid).total; },
-    hasOwner(uid) { return Boolean(ownedCredential.get(uid)) || linkedDevicesOf.get(uid).total > 0; },
+    hasOwner(uid) { return Boolean(ownedCredential.get(uid)) || linkedDevicesOf.get(uid).total > 0 || Boolean(ownedLumi.get(uid)); },
     listOwnerlessPlayers(before) { return ownerlessPlayers.all(before).map((row) => row.uid); },
+    linkLumi(sub, uid, { name = null, username = null } = {}, now = Date.now()) {
+      upsertLumiLink.run(sub, uid, now, now, name, username);
+    },
+    touchLumiLink(sub, uid, now = Date.now()) {
+      touchLumiLinkStmt.run(now, sub, uid);
+    },
+    unlinkLumi(sub, uid, now = Date.now()) {
+      disableLumiLinkStmt.run(now, sub, uid);
+    },
+    getLumiLinkState(sub, uid) {
+      const row = lumiLinkRowStmt.get(sub, uid);
+      if (!row) return 'none';
+      return row.disabled_at == null ? 'linked' : 'unlinked';
+    },
+    isUidLinkedToLumi(sub, uid) {
+      const row = lumiLinkRowStmt.get(sub, uid);
+      return Boolean(row && row.disabled_at == null);
+    },
+    getLumiLinks(sub) {
+      return lumiLinksBySubStmt.all(sub).map((row) => ({
+        uid: row.uid,
+        name: row.name,
+        createdAt: row.created_at,
+        boundAt: row.bound_at,
+        lastSeen: row.last_seen,
+        matchCount: row.match_count || 0
+      }));
+    },
+    countLumiLinks(uid) {
+      return countLumiLinksStmt.get(uid).total;
+    },
+    recordLumiRevocation(sub, sessionVersion, revokedBefore = Date.now()) {
+      upsertLumiRevocationStmt.run(sub, Number(sessionVersion) || 0, revokedBefore);
+    },
+    getLumiRevocation(sub) {
+      return getLumiRevocationStmt.get(sub);
+    },
     pruneDevices(before) {
       pruneLinksBefore.run(before);
       db.prepare(`DELETE FROM devices WHERE last_seen < ? AND NOT EXISTS

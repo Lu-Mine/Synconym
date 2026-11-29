@@ -11,6 +11,7 @@ import { normalizeDeviceProfile, decideAdoption, collectDeviceLinks, collectDevi
 import { modeCapacity } from './rules.js';
 import { loadConfig } from './config.js';
 import { createMockControls } from './mock.js';
+import { createOidcController } from './oidc.js';
 
 function escapeAttr(value) {
   return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -52,12 +53,13 @@ const ACCOUNT_MESSAGES = new Set(['resetIdentity', 'resetDeviceBinding', 'leaveI
 
 export function createSynconymServer({
   db = createDatabase(), mock = false, maxRooms = DEF_MAX_ROOMS, maxPayload = DEF_MAX_PAYLOAD,
-  security: securityConfig = {}, publicUrl, identity = {}
+  security: securityConfig = {}, publicUrl, identity = {}, oidc: oidcConfig = {}
 } = {}) {
   const security = createSecurityPolicy(securityConfig);
-  const manager = new RoomManager({ db, maxRooms, publicUrl, identity });
+  const oidc = createOidcController({ publicUrl, ...oidcConfig });
+  const manager = new RoomManager({ db, maxRooms, publicUrl, identity, lumiEnabled: oidc.enabled });
   const mockDb = mock ? createDatabase(':memory:') : null;
-  const mockManager = mock ? new RoomManager({ db: mockDb, maxRooms, identity }) : null;
+  const mockManager = mock ? new RoomManager({ db: mockDb, maxRooms, identity, lumiEnabled: false }) : null;
   const mockControls = mock ? createMockControls(mockManager) : null;
   const credentialIssuer = (database) => (uid) => {
     const credential = randomBytes(32).toString('base64url');
@@ -71,7 +73,26 @@ export function createSynconymServer({
   if (mockManager) mockManager.sweepOwnerlessIdentities();
   const server = createServer(async (request, response) => {
     try {
-      const pathname = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
+      const requestUrl = new URL(request.url, 'http://localhost');
+      const pathname = decodeURIComponent(requestUrl.pathname);
+      if (pathname.startsWith('/api/auth/')) {
+        const handled = await oidc.handleHttp(request, response, {
+          pathname,
+          searchParams: requestUrl.searchParams,
+          db,
+          onBackchannelLogout: (sub) => {
+            for (const conn of manager.connections) {
+              if (conn.lumiSub !== sub) continue;
+              conn.lumiSub = null;
+              conn.lumiUser = null;
+              if (!conn.roomCode && conn.ws?.readyState === 1) {
+                manager.sendState(conn, null);
+              }
+            }
+          }
+        });
+        if (handled) return;
+      }
       if (pathname === '/healthz') {
         let dbOk = true;
         if (typeof db.ping === 'function') {
@@ -141,8 +162,11 @@ export function createSynconymServer({
         response.end(html);
         return;
       }
+      const iconHeaders = pathname === '/icon.svg'
+        ? { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'public, max-age=300, must-revalidate' }
+        : { 'Cache-Control': 'no-cache' };
       response.writeHead(200, { 'Content-Type': mime[extname(filename)] || 'application/octet-stream',
-        'Cache-Control': 'no-cache' });
+        ...iconHeaders });
       response.end(body);
     } catch {
       response.writeHead(404); response.end('Not found');
@@ -163,6 +187,7 @@ export function createSynconymServer({
     const ip = security.ipOf(request, socket);
     if (!security.tryAcquireConnection(ip)) { socket.destroy(); return; }
     request._clientIp = ip;
+    request._lumiUser = pathname === '/ws' ? oidc.resolveUserFromRequest(request, db) : null;
     let established = false;
     socket.once('close', () => { if (!established) security.releaseConnection(ip); });
     wss.handleUpgrade(request, socket, head, (ws) => { established = true; wss.emit('connection', ws, request); });
@@ -227,7 +252,21 @@ export function createSynconymServer({
             && JSON.stringify(message.device).length <= 1024) {
             device = normalizeDeviceProfile(message.device);
           }
-          if (message.uid === undefined && device) {
+          let lumiAdopted = false;
+          const initialLumiUser = simulated ? null : (request._lumiUser ?? null);
+          const initialLumiSub = initialLumiUser?.sub || null;
+          if (message.uid === undefined && initialLumiSub) {
+            const lumiLinks = db.getLumiLinks?.(initialLumiSub) || [];
+            if (lumiLinks.length === 1 && !manager.clients.get(lumiLinks[0].uid)?.roomCode && db.getPlayer(lumiLinks[0].uid)) {
+              message.uid = lumiLinks[0].uid;
+              adopted = true;
+              lumiAdopted = true;
+            } else if (lumiLinks.length > 0) {
+              const reason = lumiLinks.length === 1 ? 'playing' : 'lumi-multiple';
+              deviceCandidates = manager.deviceCandidates({ reason, candidates: lumiLinks.map((item) => item.uid) });
+            }
+          }
+          if (message.uid === undefined && device && !deviceCandidates) {
             const deviceKeys = collectDeviceKeys(db, device);
             const links = collectDeviceLinks(db, device).filter((link) => Boolean(db.getPlayer(link.uid)));
             const decision = decideAdoption({
@@ -247,6 +286,14 @@ export function createSynconymServer({
             return;
           }
           connection = manager.connect(message.uid);
+          connection.lumiUser = initialLumiUser;
+          connection.lumiSub = initialLumiSub;
+          if (initialLumiSub) {
+            const linkState = db.getLumiLinkState?.(initialLumiSub, connection.uid) || 'none';
+            if (lumiAdopted || linkState === 'linked' || (linkState === 'none' && !deviceCandidates)) {
+              db.linkLumi?.(initialLumiSub, connection.uid, initialLumiUser);
+            }
+          }
           // 沿用的身份要发给本浏览器自己的凭证，之后这个浏览器就不再依赖设备线索。
           if (message.uid === undefined || adopted) credential = manager.issueCredential(connection.uid);
           // 记住本连接手里的凭证，换身份时才能精确废掉旧的那一条。
