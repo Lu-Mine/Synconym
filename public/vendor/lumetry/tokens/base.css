@@ -1,0 +1,146 @@
+/* ==========================================================================
+   @lumetry/tokens — Structural, Typography & Motion Foundation (Pure CSS)
+   Single Source of Truth shared by React/Tailwind apps and Vanilla ESM apps.
+   Color slots live separately in theme-default.css (or your project theme).
+   ========================================================================== */
+
+:root {
+  /* --- Typography Stacks --- */
+  --lm-font-sans: "Inter", "MiSans", "PingFang SC", "Noto Sans SC", "Source Han Sans SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+  --lm-font-display: "Space Grotesk", "Inter", "MiSans", "PingFang SC", "Noto Sans SC", system-ui, sans-serif;
+  --lm-font-serif: "Newsreader", "Noto Serif SC", "Source Han Serif SC", Georgia, serif;
+  --lm-font-mono: "JetBrains Mono", "SFMono-Regular", ui-monospace, Menlo, Monaco, Consolas, monospace;
+
+  /* --- Typography Scale & Line Heights --- */
+  --lm-track-tight: -0.02em;
+  --lm-leading-tight: 1.25;
+  --lm-leading-body: 1.6;
+  --lm-leading-reading: 1.75;
+
+  /* --- Geometry: Radii & Structural Borders --- */
+  --lm-radius-xs: 4px;
+  --lm-radius-sm: 8px;
+  --lm-radius-md: 12px;
+  --lm-radius-lg: 16px;
+  --lm-radius-xl: 22px;
+  --lm-radius-pill: 9999px;
+
+  /* --- Elevation / Depth Layers --- */
+  --lm-shadow-sm: 0 1px 2px rgb(0 0 0 / 0.04), 0 1px 1px rgb(0 0 0 / 0.02);
+  --lm-shadow-md: 0 8px 24px -8px rgb(0 0 0 / 0.1), 0 2px 6px -2px rgb(0 0 0 / 0.05);
+  --lm-shadow-lg: 0 20px 44px -16px rgb(0 0 0 / 0.18), 0 4px 12px -4px rgb(0 0 0 / 0.08);
+  --lm-shadow-inset-hairline: inset 0 1px 0 rgb(255 255 255 / 0.08);
+
+  /* --- Motion Curves & Durations (from Synconym & xLumi) --- */
+  --lm-dur-instant: 120ms;
+  --lm-dur-1: 180ms;
+  --lm-dur-2: 280ms;
+  --lm-dur-3: 360ms;
+  --lm-dur-4: 440ms;
+  --lm-dur-reduced-fade: 150ms;
+  --lm-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --lm-ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+  --lm-ease-snappy: cubic-bezier(0.34, 1.48, 0.64, 1);
+
+  /* --- Z-Index Semantic Scale --- */
+  --lm-z-base: 0;
+  --lm-z-sticky: 20;
+  --lm-z-header: 40;
+  --lm-z-popover: 60;
+  --lm-z-modal: 80;
+  --lm-z-toast: 100;
+
+  /* --- Safe Layout Offsets --- */
+  --lm-toast-top-offset: 4.75rem;
+}
+
+@media (pointer: fine) {
+  .lm-overlay-scroll {
+    scrollbar-width: none;
+  }
+
+  .lm-overlay-scroll::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.lm-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- Gentle Day/Night Theme Transition (symmetric luminance dissolve) --- */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: var(--lm-dur-4);
+  animation-timing-function: var(--lm-ease-in-out);
+}
+
+html[data-theme-transition="css"]:not([data-motion="off"]),
+html[data-theme-transition="css"]:not([data-motion="off"]) :where(
+  *:not([data-slot="theme-toggle-icon"]):not([data-slot="switch-thumb"]):not([data-slot="tabs-indicator"]):not([data-slot="collapsible-chevron"]):not([data-custom-cursor="true"])
+),
+html[data-theme-transition="css"]:not([data-motion="off"]) :where(
+  *:not([data-slot="theme-toggle-icon"]):not([data-slot="switch-thumb"]):not([data-slot="tabs-indicator"]):not([data-slot="collapsible-chevron"]):not([data-custom-cursor="true"])
+)::before,
+html[data-theme-transition="css"]:not([data-motion="off"]) :where(
+  *:not([data-slot="theme-toggle-icon"]):not([data-slot="switch-thumb"]):not([data-slot="tabs-indicator"]):not([data-slot="collapsible-chevron"]):not([data-custom-cursor="true"])
+)::after {
+  transition-property: background-color, color, border-color, fill, stroke, box-shadow !important;
+  transition-duration: var(--lm-dur-4) !important;
+  transition-timing-function: var(--lm-ease-in-out) !important;
+}
+
+/* --- Motion Preference & Reduced-Motion Contract (from xLumi) ---
+   Explicit html[data-motion="on"] / "off" takes priority over OS preference;
+   otherwise @media (prefers-reduced-motion: reduce) applies automatically. */
+html[data-motion="off"] :not([data-slot="motion-scope"][data-motion="on"], [data-slot="motion-scope"][data-motion="on"] *),
+html[data-motion="off"] :not([data-slot="motion-scope"][data-motion="on"], [data-slot="motion-scope"][data-motion="on"] *)::before,
+html[data-motion="off"] :not([data-slot="motion-scope"][data-motion="on"], [data-slot="motion-scope"][data-motion="on"] *)::after,
+[data-slot="motion-scope"][data-motion="off"],
+[data-slot="motion-scope"][data-motion="off"] *,
+[data-slot="motion-scope"][data-motion="off"] *::before,
+[data-slot="motion-scope"][data-motion="off"] *::after {
+  animation-duration: 0.001ms !important;
+  animation-delay: 0ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  transition-delay: 0ms !important;
+  scroll-behavior: auto !important;
+}
+
+html[data-motion="off"] [data-reduced-motion="fade"],
+[data-slot="motion-scope"][data-motion="off"] [data-reduced-motion="fade"] {
+  transition-property: opacity !important;
+  transition-duration: var(--lm-dur-reduced-fade) !important;
+  transition-timing-function: var(--lm-ease-in-out) !important;
+}
+
+html[data-motion="off"]::view-transition-old(root),
+html[data-motion="off"]::view-transition-new(root) {
+  animation-duration: var(--lm-dur-reduced-fade) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion="on"]),
+  html:not([data-motion="on"]) *,
+  html:not([data-motion="on"]) *::before,
+  html:not([data-motion="on"]) *::after {
+    animation-duration: 0.001ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    transition-delay: 0ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  html:not([data-motion="on"]) [data-reduced-motion="fade"] {
+    transition-property: opacity !important;
+    transition-duration: var(--lm-dur-reduced-fade) !important;
+    transition-timing-function: var(--lm-ease-in-out) !important;
+  }
+
+  html:not([data-motion="on"])::view-transition-old(root),
+  html:not([data-motion="on"])::view-transition-new(root) {
+    animation-duration: var(--lm-dur-reduced-fade) !important;
+  }
+}

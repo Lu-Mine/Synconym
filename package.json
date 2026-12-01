@@ -11,6 +11,7 @@
     "dev": "node --watch server/index.js --mock",
     "start": "node server/index.js",
     "build:icons": "node scripts/build-icons.js",
+    "sync:lumetry": "node scripts/sync-lumetry.js",
     "test": "node --test"
   },
   "dependencies": {
@@ -20,6 +21,8 @@
     "ws": "^8.22.1"
   },
   "devDependencies": {
+    "@lumetry/motion-core": "^0.1.0",
+    "@lumetry/tokens": "^0.1.0",
     "lucide-static": "^1.66.0"
   }
 }

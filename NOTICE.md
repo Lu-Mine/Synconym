@@ -23,6 +23,9 @@ Public License version 3（AGPL-3.0-only）** 发布，许可全文见 [LICENSE]
 | ws | MIT |
 | opencc-js | MIT AND Apache-2.0 |
 | lucide-static | ISC |
+| @lumetry/tokens | MIT |
+| @lumetry/motion-core | MIT |
 
 以上均为宽松许可，与 AGPL-3.0 兼容。`public/icons.svg` 由
-`scripts/build-icons.js` 从 lucide-static 生成，属其衍生作品，继续保留 ISC 许可。
+`scripts/build-icons.js` 从 lucide-static 生成，属其衍生作品，继续保留 ISC 许可；
+`public/vendor/lumetry/` 由 `scripts/sync-lumetry.js` 从 `@lumetry/tokens` 与 `@lumetry/motion-core` 同步，继续保留 MIT 许可。
