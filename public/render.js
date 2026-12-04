@@ -456,6 +456,11 @@ const QA_ENTRIES = [
     '支持 3–8 人参与，每位玩家按顺位轮流出题（共 N 棒）。出题人实时打字描述秘密词，其他人限时抢猜。',
     '竞猜者按猜中名次顺位获得阶梯积分；猜错有效词触发 1.5 秒冷却，非有效词或长度不符则转化为顶部弹幕并冷却 1 秒。',
     '出题人每有一人猜中得 1 分，但若全员猜中则得 0 分，因此描述既要让部分人猜出，又不能过于直白。'
+  ]],
+  ['「极速闪电」怎么玩？', [
+    '固定 2 人，每轮 8 秒写词、3 秒揭晓，随后自动开始下一轮。不用提交、不用准备、不用投票——打字就同步给对方，8 秒一到自动揭晓。',
+    '两边归一化后（繁简、全半角、大小写、空格）写出完全相同的词就立刻相遇结算；上一轮写过的词可以再用，打满 12 轮仍未相遇视为极速断电。',
+    '成绩只看消耗轮数：3 轮内 S、5 轮内 A、8 轮内 B、12 轮内 C，断电记 D。掉线 90 秒内能回到原席位，但计时不会为谁暂停。'
   ]]
 ];
 
@@ -1343,7 +1348,7 @@ export function blitzResultMarkup(state) {
 // 狂意页极速闪电演示：同一套舞台、词卡与结算条，只要 8 秒写词 + 3 秒揭晓的节奏。
 export function blitzDemoMarkup() {
   const [a, b] = DEMO_PLAYERS;
-  const stage = `<div class="writing-stage"><div class="blitz-timer-bar" data-demo-timer style="--blitz-progress:1"><span class="blitz-timer-fill"></span></div><div class="stage-meta"><span class="stage-round">第 2 / 12 轮</span><nav class="stage-progress">${stageProgressMarkup('bzPlay')}</nav>${roomCodeMarkup('12345', 'stage-room')}</div><div class="stage-content"><div class="stage-copy"><h1>写下此刻想到的词</h1><p>双方同时写，8 秒后一起揭晓。</p></div><div class="writing-clock demo-clock">${icon('clock')}<span>06 秒</span></div></div></div>`;
+  const stage = `<div class="writing-stage"><div class="blitz-timer-bar" data-demo-timer style="--blitz-progress:1"><span class="blitz-timer-fill"></span></div><div class="stage-meta"><span class="stage-round">第 2 / 12 轮</span><nav class="stage-progress">${stageProgressMarkup('bzPlay')}</nav>${roomCodeMarkup('12345', 'stage-room')}</div><div class="stage-content"><div class="stage-copy"><h1>写下此刻想到的词</h1><p>双方同时写，8 秒后一起揭晓。</p></div></div></div>`;
   const playPanel = `<div class="blitz-demo-panel is-shown" data-demo-panel="play">
     <div class="surface-block game-form"><label>你的词</label><div class="input is-focused demo-input"><span data-demo-typed></span><i class="demo-caret"></i></div><p class="game-hint">边打边存，不用回车。</p></div>
   </div>`;
