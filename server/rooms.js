@@ -12,7 +12,7 @@ import {
   containsSecret, describerPoints, guessPoints, livonymDescriberUid, drawSecret
 } from './livonym.js';
 import {
-  BLITZ_LIMITS, BLITZ_PHASES, BLITZ_PLAY_SECONDS, BLITZ_REVEAL_SECONDS,
+  BLITZ_LIMITS, BLITZ_PHASES, BLITZ_PLAY_SECONDS, BLITZ_REVEAL_SECONDS, BLITZ_MAX_ROUNDS, BLITZ_BLACKOUT,
   BLITZ_TYPING_INTERVAL_MS, blitzGrade, blitzDurationMs, evaluateBlitzRound
 } from './blitz.js';
 
@@ -254,8 +254,10 @@ export class RoomManager {
           blitzStartedAt: room.blitz.blitzStartedAt,
           writeSeconds: BLITZ_PLAY_SECONDS,
           revealSeconds: BLITZ_REVEAL_SECONDS,
+          maxRounds: BLITZ_MAX_ROUNDS,
           durationMs: room.blitz.durationMs ?? null,
-          grade: room.blitz.grade ?? null
+          grade: room.blitz.grade ?? null,
+          blackout: Boolean(room.blitz.blackout)
         } : null
       } : null,
       serverNow: Date.now()
@@ -792,7 +794,7 @@ export class RoomManager {
     room.endedAt = Date.now();
     if (!room.dropped) this.db.saveMatch({
       id: room.matchId, roomCode: room.code, mode: room.mode, themeId: room.themeId ?? null,
-      maxRounds: room.mode === 'blitz' ? 0 : room.maxRounds, totalRounds: room.history.length,
+      maxRounds: room.maxRounds, totalRounds: room.history.length,
       convergedRound: room.outcome === 'none' ? null : room.round, outcome: room.outcome,
       startedAt: room.startedAt, endedAt: room.endedAt,
       players: room.resultPlayers, rounds: room.history
@@ -1133,7 +1135,7 @@ export class RoomManager {
   // ── 极速闪电 ──
 
   startBlitz(room) {
-    room.blitz = { blitzStartedAt: null, durationMs: null, grade: null };
+    room.blitz = { blitzStartedAt: null, durationMs: null, grade: null, blackout: false };
   }
 
   startBlitzRound(room) {
@@ -1152,6 +1154,7 @@ export class RoomManager {
   }
 
   revealBlitz(room) {
+    // 名单以开局快照为准：中途离开的玩家按掉线处理，不留出没有对手的「相遇」。
     const participants = [...room.matchPlayers, ...room.players.filter((p) => !room.matchPlayers.some((item) => item.uid === p.uid))]
       .map((participant) => room.players.find((player) => player.uid === participant.uid) ?? { uid: participant.uid, connected: false });
     const { matched, record } = evaluateBlitzRound(room.round, participants);
@@ -1163,20 +1166,47 @@ export class RoomManager {
 
   finishBlitz(room) {
     const endedAt = Date.now();
-    const blitz = room.blitz || (room.blitz = { blitzStartedAt: null, durationMs: null, grade: null });
+    const blitz = room.blitz || (room.blitz = { blitzStartedAt: null, durationMs: null, grade: null, blackout: false });
     const durationMs = blitzDurationMs(blitz.blitzStartedAt ?? room.startedAt, endedAt);
     const grade = blitzGrade(room.history.length);
     blitz.durationMs = durationMs;
     blitz.grade = grade;
+    blitz.blackout = false;
     const last = room.history.at(-1);
     if (last) {
       last.modeDetails = {
         durationMs,
         grade: grade?.tier ?? null,
+        label: grade?.label ?? null,
+        rounds: room.history.length,
         blitzStartedAt: blitz.blitzStartedAt
       };
     }
     room.outcome = 'exact';
+    this.settle(room);
+  }
+
+  // 12 轮仍未相遇：不再拖时间，当场断电结束，不产生评级。
+  blackoutBlitz(room) {
+    if (room.persisted) return;
+    const endedAt = Date.now();
+    const blitz = room.blitz || (room.blitz = { blitzStartedAt: null, durationMs: null, grade: null, blackout: false });
+    const durationMs = blitzDurationMs(blitz.blitzStartedAt ?? room.startedAt, endedAt);
+    blitz.durationMs = durationMs;
+    blitz.grade = { ...BLITZ_BLACKOUT };
+    blitz.blackout = true;
+    const last = room.history.at(-1);
+    if (last) {
+      last.modeDetails = {
+        durationMs,
+        grade: BLITZ_BLACKOUT.tier,
+        label: BLITZ_BLACKOUT.label,
+        rounds: room.history.length,
+        blackout: true,
+        blitzStartedAt: blitz.blitzStartedAt
+      };
+    }
+    room.outcome = 'none';
     this.settle(room);
   }
 
@@ -1187,8 +1217,10 @@ export class RoomManager {
       else this.startWriting(room);
     } else if (LIVONYM_PHASES.includes(room.phase)) this.advanceLivonym(room);
     else if (room.phase === 'bzPlay') this.revealBlitz(room);
-    else if (room.phase === 'bzReveal') this.startBlitzRound(room);
-    else if (room.phase === 'writing') this.reveal(room);
+    else if (room.phase === 'bzReveal') {
+      if (room.round >= BLITZ_MAX_ROUNDS) this.blackoutBlitz(room);
+      else this.startBlitzRound(room);
+    } else if (room.phase === 'writing') this.reveal(room);
     else if (room.phase === 'voting') this.finishVote(room);
     else if (room.phase === 'prepare') this.startWriting(room);
     else if (room.phase === 'breakVote') this.finishBreakVote(room, true);

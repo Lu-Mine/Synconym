@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import Database from 'better-sqlite3';
 import { DELETED_NAME } from './rules.js';
-import { BLITZ_GRADES, blitzGrade } from './blitz.js';
+import { BLITZ_GRADES, BLITZ_BLACKOUT, BLITZ_MAX_ROUNDS, blitzGrade } from './blitz.js';
 
 const THEMES = JSON.parse(readFileSync(new URL('../data/themes.json', import.meta.url), 'utf8'));
 
@@ -66,13 +66,20 @@ function matchWhere(uid, input) {
 }
 
 // Blitz 评级与用时来自最后一轮 modeDetails；缺失时按总轮数回算评级。非 blitz 返回 null。
+const BLITZ_TIERS = Object.freeze([...BLITZ_GRADES, BLITZ_BLACKOUT]);
+
 export function blitzSummary(match, details) {
   if (match?.mode !== 'blitz') return null;
-  const tier = BLITZ_GRADES.find((item) => item.tier === details?.grade)?.tier ?? blitzGrade(match.totalRounds)?.tier ?? null;
+  const stored = typeof details?.grade === 'string' ? details.grade : null;
+  const fallbackRounds = Math.min(Math.max(1, Number(match.totalRounds) || 1), BLITZ_MAX_ROUNDS);
+  const tier = BLITZ_TIERS.some((item) => item.tier === stored) ? stored : (blitzGrade(fallbackRounds)?.tier ?? null);
+  const entry = BLITZ_TIERS.find((item) => item.tier === tier) ?? null;
   return {
-    grade: tier, label: BLITZ_GRADES.find((item) => item.tier === tier)?.label ?? null,
+    grade: tier,
+    label: (typeof details?.label === 'string' && details.label) || entry?.label || null,
     durationMs: Number.isFinite(details?.durationMs) ? details.durationMs : null,
-    blitzStartedAt: Number.isFinite(details?.blitzStartedAt) ? details.blitzStartedAt : null
+    blitzStartedAt: Number.isFinite(details?.blitzStartedAt) ? details.blitzStartedAt : null,
+    blackout: tier === BLITZ_BLACKOUT.tier
   };
 }
 

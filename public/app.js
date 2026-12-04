@@ -1934,7 +1934,7 @@ function replaceScene(stage, nextScreen, generation) {
     stopInsaneCardMotion = observeInsaneCardMotion(stage);
   } else {
     insaneHoveredMode = null;
-    if (stage.querySelector('.livonym-history-hero')) {
+    if (stage.querySelector('.insane-history-hero')) {
       stopInsaneCardMotion = observeInsaneCardMotion(stage);
     }
   }
@@ -1989,9 +1989,10 @@ function render({ forceFull = false, initialSync = false } = {}) {
     const patched = !forceFull && patchSameScene(stage, nextScreen);
     if (patched) refreshTimers();
     else replaceScene(stage, nextScreen, generation);
-    if (!currentInsaneScene && stage.querySelector?.('.match-detail-page[data-mode="livonym"]')) {
+    if (!currentInsaneScene && stage.querySelector?.('.match-detail-page[data-insane]')) {
+      const detailPage = stage.querySelector('.match-detail-page[data-insane]');
       insaneBackground.setActive(true);
-      insaneBackground.setMode?.('livonym', { immediate: true });
+      insaneBackground.setMode?.(detailPage.dataset.mode || '', { immediate: true });
       insaneBackground.setGlitch?.(false);
     }
     // 123 的排名位移：函数内部去重，结算页里的重画不会重播
@@ -2618,9 +2619,9 @@ function syncStoryPagination(pages) {
 function syncReviewPagination(pages) {
   const slides = [...pages.children];
   const index = Math.max(0, Math.min(slides.length - 1, Math.round(pages.scrollLeft / Math.max(1, pages.clientWidth))));
-  const nav = pages.parentElement.querySelector('.livonym-review-pagination');
+  const nav = pages.parentElement.querySelector('.insane-review-pagination');
   if (nav) {
-    nav.querySelector('.livonym-review-page-count').textContent = `${index + 1} / ${slides.length}`;
+    nav.querySelector('.insane-review-page-count').textContent = `${index + 1} / ${slides.length}`;
     nav.querySelector('[data-review-step="-1"]').disabled = index === 0;
     nav.querySelector('[data-review-step="1"]').disabled = index === slides.length - 1;
   }
@@ -2645,7 +2646,7 @@ document.addEventListener('click', (event) => {
 });
 
 app.addEventListener('scroll', (event) => {
-  if (event.target.matches?.('.livonym-review-pages')) {
+  if (event.target.matches?.('.insane-review-pages')) {
     closeWrongPopovers();
     syncReviewPagination(event.target);
   }
@@ -2653,7 +2654,7 @@ app.addEventListener('scroll', (event) => {
 
 app.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') closeWrongPopovers();
-  if (!event.target.matches('.livonym-review-pages')) return;
+  if (!event.target.matches('.insane-review-pages')) return;
   const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
   if (!step) return;
   event.preventDefault();
@@ -2709,7 +2710,7 @@ app.addEventListener('click', (event) => {
   }
   const reviewStep = event.target.closest('[data-review-step]');
   if (!reviewStep) return;
-  const pages = reviewStep.closest('.livonym-review-carousel').querySelector('.livonym-review-pages');
+  const pages = reviewStep.closest('.insane-review-carousel').querySelector('.insane-review-pages');
   const { slides, index } = syncReviewPagination(pages);
   const target = slides[Math.max(0, Math.min(slides.length - 1, index + Number(reviewStep.dataset.reviewStep)))];
   if (!target) return;

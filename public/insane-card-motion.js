@@ -100,7 +100,7 @@ export function observeInsaneCardMotion(stage) {
     return {
       cards: Boolean(stage.querySelector('.insane-list')),
       preview: Boolean(!narrowQuery.matches && stage.querySelector('.insane-preview')),
-      hero: Boolean(stage.querySelector('.livonym-history-hero > .livonym-history-hero-canvas'))
+      hero: Boolean(stage.querySelector('.insane-history-hero > .insane-history-hero-canvas'))
     };
   }
 
@@ -218,8 +218,8 @@ export function observeInsaneCardMotion(stage) {
   }
 
   function syncHero() {
-    const hero = stage.querySelector('.livonym-history-hero');
-    const canvas = hero?.querySelector(':scope > .livonym-history-hero-canvas');
+    const hero = stage.querySelector('.insane-history-hero');
+    const canvas = hero?.querySelector(':scope > .insane-history-hero-canvas');
     if (!hero || !canvas) {
       heroEntry = null;
       return;
@@ -450,7 +450,7 @@ export function observeInsaneCardMotion(stage) {
     lastTime = 0;
   }
 
-  const layoutTarget = stage.querySelector('.insane-layout') || stage.querySelector('.insane-list') || stage.querySelector('.livonym-history-hero');
+  const layoutTarget = stage.querySelector('.insane-layout') || stage.querySelector('.insane-list') || stage.querySelector('.insane-history-hero');
   const observer = typeof IntersectionObserver === 'function' && layoutTarget
     ? new IntersectionObserver((entries) => {
         visibleInViewport = entries.some((item) => item.isIntersecting);

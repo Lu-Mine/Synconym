@@ -8,7 +8,7 @@ function blitzMatch(id = 'bz1', rounds = 8, startedAt = 1000) {
   const details = { durationMs: 91500, grade: 'A', blitzStartedAt: startedAt + 5000 };
   return {
     id, roomCode: '12345', mode: 'blitz', themeId: null,
-    maxRounds: 0, totalRounds: rounds, convergedRound: rounds, outcome: 'exact',
+    maxRounds: 12, totalRounds: rounds, convergedRound: rounds, outcome: 'exact',
     startedAt, endedAt: startedAt + 100000,
     players: [{ uid: 'U1', name: '甲', seat: 0 }, { uid: 'U2', name: '乙', seat: 1 }],
     rounds: Array.from({ length: rounds }, (_, i) => {
@@ -36,10 +36,10 @@ for (const kind of ['sqlite', 'memory']) {
     const match = db.getMatch('bz1');
     assert.equal(match.mode, 'blitz');
     assert.equal(match.outcome, 'exact');
-    assert.equal(match.maxRounds, 0);
+    assert.equal(match.maxRounds, 12);
     assert.equal(match.totalRounds, 8);
     assert.equal(match.convergedRound, 8);
-    assert.deepEqual(match.blitz, { grade: 'A', label: 'A 级 · 默契闪现', durationMs: 91500, blitzStartedAt: 6000 });
+    assert.deepEqual(match.blitz, { grade: 'A', label: 'A 级 · 默契闪现', durationMs: 91500, blitzStartedAt: 6000, blackout: false });
     assert.deepEqual(match.rounds.at(-1).modeDetails, { durationMs: 91500, grade: 'A', blitzStartedAt: 6000 });
     assert.equal(match.rounds[0].votes ?? null, null);
     assert.equal(match.rounds[0].marks.U2, 'empty');
@@ -55,7 +55,7 @@ for (const kind of ['sqlite', 'memory']) {
     const bz = list.find((m) => m.id === 'bz1');
     assert.equal(bz.blitz.grade, 'A');
     assert.equal(bz.blitz.durationMs, 91500);
-    assert.equal(bz.maxRounds, 0);
+    assert.equal(bz.maxRounds, 12);
     assert.equal('blitz' in list.find((m) => m.id === 'free1'), false);
     assert.equal(db.countMatchesFor('U1', { type: 'any', value: '12345' }), 2);
     assert.equal(db.countMatchesFor('U1', { type: 'any', value: '乙' }), 2);
@@ -112,7 +112,7 @@ test('mock 档案含一局 blitz，详情与列表可读，原计数不变', (t)
   assert.equal(item.blitz.grade, 'S');
   const detail = query({ type: 'openMatch', id: item.id }).match;
   assert.equal(detail.mode, 'blitz');
-  assert.equal(detail.maxRounds, 0);
+  assert.equal(detail.maxRounds, 12);
   assert.equal(detail.outcome, 'exact');
   assert.equal(detail.history.length, detail.totalRounds);
   assert.equal(detail.history[0].votes ?? null, null);

@@ -1,23 +1,28 @@
-import { normalizeWord, validateWord } from './rules.js';
+import { normalizeWord, validateWord, BLITZ_MAX_ROUNDS } from './rules.js';
 
 export const BLITZ_LIMITS = Object.freeze({ minPlayers: 2, maxPlayers: 2 });
 export const BLITZ_PHASES = Object.freeze(['bzPlay', 'bzReveal']);
 export const BLITZ_PLAY_SECONDS = 8;
 export const BLITZ_REVEAL_SECONDS = 3;
+export { BLITZ_MAX_ROUNDS };
 export const BLITZ_TIMINGS = Object.freeze({
   writeSeconds: BLITZ_PLAY_SECONDS,
   revealSeconds: BLITZ_REVEAL_SECONDS
 });
 export const BLITZ_TYPING_INTERVAL_MS = 100;
 
+// 评级只看「消耗轮数」：每轮 8 秒写词 + 3 秒揭晓是硬时限，耗时由轮数唯一决定，
+// 单独再拿耗时设门槛只会被掉线重连喂出假成绩。
 export const BLITZ_GRADES = Object.freeze([
-  Object.freeze({ tier: 'S', minRounds: 1, maxRounds: 6, label: 'S 级 · 心灵感应' }),
-  Object.freeze({ tier: 'A', minRounds: 7, maxRounds: 12, label: 'A 级 · 默契闪现' }),
-  Object.freeze({ tier: 'B', minRounds: 13, maxRounds: 20, label: 'B 级 · 渐入佳境' }),
-  Object.freeze({ tier: 'C', minRounds: 21, maxRounds: Infinity, label: 'C 级 · 终成正果' })
+  Object.freeze({ tier: 'S', maxRounds: 3, label: 'S 级 · 心灵感应' }),
+  Object.freeze({ tier: 'A', maxRounds: 5, label: 'A 级 · 默契闪现' }),
+  Object.freeze({ tier: 'B', maxRounds: 8, label: 'B 级 · 渐入佳境' }),
+  Object.freeze({ tier: 'C', maxRounds: BLITZ_MAX_ROUNDS, label: 'C 级 · 终成正果' })
 ]);
 
-// 纯按消耗轮次评级，耗时仅作展示记录，不参与评级门槛。
+// 打满 12 轮仍未相遇：不再继续拖时间，直接断电结束。
+export const BLITZ_BLACKOUT = Object.freeze({ tier: 'D', label: '极速断电' });
+
 export function blitzGrade(rounds) {
   if (!Number.isInteger(rounds) || rounds < 1) return null;
   const entry = BLITZ_GRADES.find((item) => rounds <= item.maxRounds);

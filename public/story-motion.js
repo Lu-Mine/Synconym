@@ -144,6 +144,33 @@ const SCENES = {
       [2200, () => {}]
     ];
   },
+  // 极速闪电：8 秒写词 → 揭晓；演示只截取「打字 → 撞上」这一段。
+  blitz(demo, press) {
+    const typed = demo.querySelector('[data-demo-typed]');
+    const panels = Object.fromEntries([...demo.querySelectorAll('[data-demo-panel]')].map((el) => [el.dataset.demoPanel, el]));
+    const bar = demo.querySelector('[data-demo-timer]');
+    const steps = [...demo.querySelectorAll('.stage-step')];
+    const show = (name) => { for (const [key, el] of Object.entries(panels)) el.classList.toggle('is-shown', key === name); };
+    const step = (index) => steps.forEach((el, i) => el.classList.toggle('is-current', i === index));
+    const word = '潮汐';
+    const typing = () => [...word].map((_, i) => [180, () => {
+      if (typed) typed.textContent = word.slice(0, i + 1);
+      if (bar) bar.style.setProperty('--blitz-progress', String(1 - (i + 1) / (word.length + 4)));
+    }]);
+    return () => [
+      [0, () => {
+        step(0);
+        show('play');
+        if (typed) typed.textContent = '';
+        if (bar) bar.style.setProperty('--blitz-progress', '1');
+      }],
+      [520, () => {}],
+      ...typing(),
+      [700, () => { if (bar) bar.style.setProperty('--blitz-progress', '0'); }],
+      [260, () => { step(1); show('reveal'); }],
+      [2400, () => {}]
+    ];
+  },
   livonym(demo, press) {
     const stream = demo.querySelector('[data-demo-stream]');
     const guess = demo.querySelector('[data-demo-guess]');

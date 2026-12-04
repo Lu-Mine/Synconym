@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  BLITZ_LIMITS, BLITZ_PHASES, BLITZ_PLAY_SECONDS, BLITZ_REVEAL_SECONDS,
+  BLITZ_LIMITS, BLITZ_PHASES, BLITZ_PLAY_SECONDS, BLITZ_REVEAL_SECONDS, BLITZ_MAX_ROUNDS, BLITZ_BLACKOUT,
   BLITZ_TIMINGS, BLITZ_TYPING_INTERVAL_MS, BLITZ_GRADES,
   blitzGrade, blitzDurationMs, evaluateBlitzRound
 } from '../../server/blitz.js';
@@ -14,20 +14,25 @@ test('Blitz 常量、人数上限与阶段定义符合规格', () => {
   assert.deepEqual(BLITZ_PHASES, ['bzPlay', 'bzReveal']);
   assert.equal(BLITZ_PLAY_SECONDS, 8);
   assert.equal(BLITZ_REVEAL_SECONDS, 3);
+  assert.equal(BLITZ_MAX_ROUNDS, 12);
   assert.deepEqual(BLITZ_TIMINGS, { writeSeconds: 8, revealSeconds: 3 });
   assert.equal(BLITZ_TYPING_INTERVAL_MS, 100);
   assert.equal(BLITZ_GRADES.length, 4);
+  assert.deepEqual(BLITZ_GRADES.map((item) => [item.tier, item.maxRounds]), [['S', 3], ['A', 5], ['B', 8], ['C', 12]]);
+  assert.deepEqual(BLITZ_BLACKOUT, { tier: 'D', label: '极速断电' });
 });
 
 test('blitzGrade 纯按轮次划分 S/A/B/C，不看耗时', () => {
   assert.deepEqual(blitzGrade(1), { tier: 'S', label: 'S 级 · 心灵感应' });
-  assert.deepEqual(blitzGrade(6), { tier: 'S', label: 'S 级 · 心灵感应' });
-  assert.deepEqual(blitzGrade(7), { tier: 'A', label: 'A 级 · 默契闪现' });
-  assert.deepEqual(blitzGrade(12), { tier: 'A', label: 'A 级 · 默契闪现' });
-  assert.deepEqual(blitzGrade(13), { tier: 'B', label: 'B 级 · 渐入佳境' });
-  assert.deepEqual(blitzGrade(20), { tier: 'B', label: 'B 级 · 渐入佳境' });
-  assert.deepEqual(blitzGrade(21), { tier: 'C', label: 'C 级 · 终成正果' });
-  assert.deepEqual(blitzGrade(99), { tier: 'C', label: 'C 级 · 终成正果' });
+  assert.deepEqual(blitzGrade(3), { tier: 'S', label: 'S 级 · 心灵感应' });
+  assert.deepEqual(blitzGrade(4), { tier: 'A', label: 'A 级 · 默契闪现' });
+  assert.deepEqual(blitzGrade(5), { tier: 'A', label: 'A 级 · 默契闪现' });
+  assert.deepEqual(blitzGrade(6), { tier: 'B', label: 'B 级 · 渐入佳境' });
+  assert.deepEqual(blitzGrade(8), { tier: 'B', label: 'B 级 · 渐入佳境' });
+  assert.deepEqual(blitzGrade(9), { tier: 'C', label: 'C 级 · 终成正果' });
+  assert.deepEqual(blitzGrade(12), { tier: 'C', label: 'C 级 · 终成正果' });
+  // 打满上限即断电，不再有更高的档位
+  assert.equal(blitzGrade(13), null);
   assert.deepEqual(blitzGrade(3, 999999), { tier: 'S', label: 'S 级 · 心灵感应' });
 
   for (const invalid of [0, -1, 1.5, NaN, Infinity, null, undefined, '3']) {
@@ -44,27 +49,27 @@ test('blitzDurationMs 计算耗时并兜底非负', () => {
 test('validateSettings 支持 blitz 并强制固定 banRepeat、maxRounds 与 themeId', () => {
   const defaults = validateSettings({ mode: 'blitz' });
   assert.equal(defaults.mode, 'blitz');
-  assert.equal(defaults.maxRounds, 0);
+  assert.equal(defaults.maxRounds, BLITZ_MAX_ROUNDS);
   assert.equal(defaults.banRepeat, false);
   assert.equal(defaults.themeId, null);
   assert.equal(defaults.passwordEnabled, false);
   assert.equal(defaults.password, '');
 
-  // 即使外部传入冲突配置也强制覆写
+  // 即使外部传入冲突配置也强制覆写轮次与重复词
   const overridden = validateSettings({
     mode: 'blitz', maxRounds: 16, banRepeat: true, themeId: 'ocean',
     passwordEnabled: true, password: '001234'
   });
   assert.equal(overridden.mode, 'blitz');
-  assert.equal(overridden.maxRounds, 0);
+  assert.equal(overridden.maxRounds, BLITZ_MAX_ROUNDS);
   assert.equal(overridden.banRepeat, false);
   assert.equal(overridden.themeId, null);
   assert.equal(overridden.passwordEnabled, true);
   assert.equal(overridden.password, '001234');
 
-  // 合并已有 blitz 房间状态（含 maxRounds: 0）再次校验应放行
+  // 合并已有 blitz 房间状态（含固定轮次）再次校验应放行
   const merged = validateSettings({ ...defaults, passwordEnabled: true, password: '654321' });
-  assert.equal(merged.maxRounds, 0);
+  assert.equal(merged.maxRounds, BLITZ_MAX_ROUNDS);
   assert.equal(merged.banRepeat, false);
   assert.equal(merged.themeId, null);
   assert.equal(merged.password, '654321');

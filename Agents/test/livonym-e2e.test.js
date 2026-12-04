@@ -1109,7 +1109,7 @@ describe('Tier 1: Feature Coverage (AC-1 to AC-12, F1-F25)', () => {
       const html = profileMatchMarkup(match);
       assert.match(html, /<span>共 4 棒<\/span>/);
       assert.doesNotMatch(html, /即时竞猜 ·/);
-      assert.match(html, /class="profile-match-meta"[\s\S]*?profile-match-livonym-tag/);
+      assert.match(html, /class="profile-match-meta"[\s\S]*?profile-match-mode-tag/);
     });
   });
 

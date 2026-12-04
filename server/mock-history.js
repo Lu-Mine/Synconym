@@ -33,7 +33,7 @@ export function seedMockHistory(manager, uid) {
     if (blitz) rounds.at(-1).modeDetails = { durationMs: totalRounds * 11000, grade: 'S', blitzStartedAt: endedAt - totalRounds * 11000 };
     db.saveMatch({ id: `mock-history-${uid}-${i}`, roomCode: ['12345', '23456', '34567'][i % 3],
       mode: blitz ? 'blitz' : theme ? 'theme' : 'free', themeId: theme ? 'ocean' : null,
-      maxRounds: blitz ? 0 : 12, totalRounds, convergedRound: outcome === 'none' ? null : totalRounds,
+      maxRounds: 12, totalRounds, convergedRound: outcome === 'none' ? null : totalRounds,
       outcome, startedAt: endedAt - totalRounds * 45000, endedAt, players, rounds });
   }
 }

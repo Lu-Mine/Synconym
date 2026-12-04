@@ -235,28 +235,28 @@ test('模式行只有英文艺术字，没有胶囊外壳', () => {
   const state = roomState('lobby');
   state.room.hostUid = 'U1';
   const html = lobbyMarkup(state);
-  assert.match(html, /class="livonym-mode" role="img" aria-label="即时竞猜"/);
+  assert.match(html, /class="insane-mode-row" role="img" aria-label="即时竞猜"/);
   assert.match(html, /class="mode-wordmark"[^>]*><span class="wm-livonym"/);
   assert.match(html, /class="live-char/);
   // 不再有中文名：语义只由容器的 aria-label 承担
-  assert.doesNotMatch(html, /livonym-mode-name/, '模式行不该再有中文名');
+  assert.doesNotMatch(html, /insane-mode-row-name/, '模式行不该再有中文名');
   assert.match(html, /aria-hidden="true"><span class="wm-livonym"/);
 
   const css = readFileSync(new URL('../../public/styles.css', import.meta.url), 'utf8');
-  const block = css.match(/\.livonym-mode \{[^}]*\}/)[0];
+  const block = css.match(/\.insane-mode-row \{[^}]*\}/)[0];
   assert.doesNotMatch(block, /background:/, '不要胶囊底色');
   assert.doesNotMatch(block, /border-radius/, '不要胶囊圆角');
   // 字形与狂意页一致：同样的字号、字重与字距
-  const wordmark = css.match(/\.livonym-mode \.mode-wordmark \{[\s\S]*?\n\}/)[0];
+  const wordmark = css.match(/\.insane-mode-row \.mode-wordmark \{[\s\S]*?\n\}/)[0];
   for (const rule of ['font-size: 20px', 'font-weight: 700', 'letter-spacing: -.015em', 'white-space: nowrap']) {
     assert.ok(wordmark.includes(rule), `艺术字缺少 ${rule}`);
   }
   // 配色与动效都沿用狂意页那一套，不在房间另起一套
-  assert.doesNotMatch(css, /\.livonym-mode \.wm-livonym \{/, '不该覆盖字标配色');
-  assert.doesNotMatch(css, /\.livonym-mode \.live-i::before \{ background/, '不该覆盖绿点');
-  assert.match(css, /\.livonym-mode \.live-char \{ animation: live-type/);
-  assert.match(css, /\.livonym-mode \.live-i::before \{ animation: live-dot/);
-  assert.doesNotMatch(css, /\.livonym-mode:is\(:hover/, '不该再挂 hover 条件');
+  assert.doesNotMatch(css, /\.insane-mode-row \.wm-livonym \{/, '不该覆盖字标配色');
+  assert.doesNotMatch(css, /\.insane-mode-row \.live-i::before \{ background/, '不该覆盖绿点');
+  assert.match(css, /\.insane-mode-row \.live-char \{ animation: live-type/);
+  assert.match(css, /\.insane-mode-row \.live-i::before \{ animation: live-dot/);
+  assert.doesNotMatch(css, /\.insane-mode-row:is\(:hover/, '不该再挂 hover 条件');
 });
 
 test('得分原因与计分规则一致', () => {
@@ -292,7 +292,7 @@ test('结算给出总分、称号与逐棒回顾', () => {
   // 结算页沿用重赛区；下一步单独一张卡，总分与回顾同在主列，总分在前
   assert.match(html, /<div class="result-aside">\s*<div id="result-rematch" class="result-rematch-group">[^]*?<\/div>\s*<\/div>\s*<div class="result-main">\s*<section class="surface-block livonym-result-board">/);
   const main = html.slice(html.indexOf('<div class="result-main">'));
-  assert.ok(main.indexOf('livonym-result-board') < main.indexOf('livonym-review-carousel'), '总分在前，回顾在后');
+  assert.ok(main.indexOf('livonym-result-board') < main.indexOf('insane-review-carousel'), '总分在前，回顾在后');
   assert.doesNotMatch(html.slice(0, html.indexOf('<div class="result-main">')), /livonym-result-board/);
 });
 
@@ -307,8 +307,8 @@ test('逐棒回顾一棒一页，翻页器与主页介绍同一套，页内总�
   state.room.history = [{ n: 1, outcome: 'played', modeDetails }, { n: 2, outcome: 'played', modeDetails: second }];
   const html = livonymResultMarkup(state);
   // 翻页器在页上方：圆形箭头夹着「1 / n」，与主页介绍一致
-  assert.match(html, /<div class="livonym-review-carousel">\s*<nav class="livonym-review-pagination" aria-label="逐棒回顾翻页">\s*<button type="button" data-review-step="-1" aria-label="上一棒" disabled>[^]*?<span class="livonym-review-page-count"[^>]*>1 \/ 2<\/span>\s*<button type="button" data-review-step="1" aria-label="下一棒">[^]*?<\/nav>\s*<div class="livonym-review-pages scrollbars-hidden"[^>]*>/);
-  const pages = html.split('class="livonym-review-page"').slice(1);
+  assert.match(html, /<div class="insane-review-carousel">\s*<nav class="insane-review-pagination" aria-label="逐棒回顾翻页">\s*<button type="button" data-review-step="-1" aria-label="上一棒" disabled>[^]*?<span class="insane-review-page-count"[^>]*>1 \/ 2<\/span>\s*<button type="button" data-review-step="1" aria-label="下一棒">[^]*?<\/nav>\s*<div class="insane-review-pages scrollbars-hidden"[^>]*>/);
+  const pages = html.split('class="insane-review-page"').slice(1);
   assert.equal(pages.length, 2);
   assert.match(pages[0], /高压锅/);
   assert.match(pages[1], /运河/);
@@ -331,8 +331,8 @@ test('只有一棒时不渲染翻页器', () => {
   state.room.resultPlayers = players;
   state.room.history = [{ n: 1, outcome: 'played', modeDetails }];
   const html = livonymResultMarkup(state);
-  assert.doesNotMatch(html, /livonym-review-pagination/);
-  assert.equal(html.split('class="livonym-review-page"').length - 1, 1);
+  assert.doesNotMatch(html, /insane-review-pagination/);
+  assert.equal(html.split('class="insane-review-page"').length - 1, 1);
 });
 
 test('历史详情对即时竞猜换成逐棒回顾，不再显示词路径', () => {
@@ -647,7 +647,7 @@ test('逐棒回顾展示出题描述、猜中用时与可展开猜错词浮窗�
   };
 
   const html = matchDetailMarkup(detail, {}, 'U2');
-  const pages = html.split('class="livonym-review-page"').slice(1);
+  const pages = html.split('class="insane-review-page"').slice(1);
   assert.equal(pages.length, 3);
 
   // 不再出现「未留下」「未记录」「无错词」「错词未记录」
@@ -851,17 +851,17 @@ test('Livonym 历史详情页具备专属深色 UI 与突出 Livonym 标识', ()
   const styles = readFileSync(new URL('../../public/styles.css', import.meta.url), 'utf8');
   const app = readFileSync(new URL('../../public/app.js', import.meta.url), 'utf8');
   const cardMotion = readFileSync(new URL('../../public/insane-card-motion.js', import.meta.url), 'utf8');
-  assert.match(styles, /body:has\(\.match-detail-page\[data-mode="livonym"\]\)\s*\{[^}]*color-scheme:\s*dark;/);
+  assert.match(styles, /body:has\(\.match-detail-page\[data-insane\]\)\s*\{[^}]*color-scheme:\s*dark;/);
   assert.match(styles, /body:has\(\.match-detail-page\[data-mode="livonym"\]\)\s*\{[^}]*--mode-a:\s*#8ee4d7;/);
-  assert.match(styles, /body\.has-insane-gl:has\(\.match-detail-page\[data-mode="livonym"\]\)::before\s*\{\s*display:\s*none;\s*\}/);
-  assert.match(styles, /body:is\(\[data-insane\], :has\(\.match-detail-page\[data-mode="livonym"\]\)\) \.livonym-badge-row\.is-award-guess/);
-  assert.match(styles, /body:is\(\[data-insane\], :has\(\.match-detail-page\[data-mode="livonym"\]\)\) \.livonym-score-name\.has-wrong \.player-identity-name/);
-  assert.match(styles, /\.livonym-history-hero\s*\{/);
-  assert.match(styles, /\.livonym-history-hero-canvas\s*\{/);
-  assert.match(styles, /@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.livonym-history-hero-canvas\s*\{\s*display:\s*none;\s*\}/);
-  assert.match(app, /stage\.querySelector\?\.\('\.match-detail-page\[data-mode="livonym"\]'\)[\s\S]*?insaneBackground\.setActive\(true\)[\s\S]*?insaneBackground\.setMode\?\.\('livonym'/);
-  assert.match(app, /stage\.querySelector\('\.livonym-history-hero'\)\)[\s\S]*?observeInsaneCardMotion\(stage\)/);
-  assert.match(cardMotion, /\.livonym-history-hero > \.livonym-history-hero-canvas/);
+  assert.match(styles, /body\.has-insane-gl:has\(\.match-detail-page\[data-insane\]\)::before\s*\{\s*display:\s*none;\s*\}/);
+  assert.match(styles, /body:is\(\[data-insane\], :has\(\.match-detail-page\[data-insane\]\)\) \.livonym-badge-row\.is-award-guess/);
+  assert.match(styles, /body:is\(\[data-insane\], :has\(\.match-detail-page\[data-insane\]\)\) \.livonym-score-name\.has-wrong \.player-identity-name/);
+  assert.match(styles, /\.insane-history-hero\s*\{/);
+  assert.match(styles, /\.insane-history-hero-canvas\s*\{/);
+  assert.match(styles, /@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.insane-history-hero-canvas\s*\{\s*display:\s*none;\s*\}/);
+  assert.match(app, /stage\.querySelector\?\.\('\.match-detail-page\[data-insane\]'\)[\s\S]*?insaneBackground\.setActive\(true\)[\s\S]*?insaneBackground\.setMode\?\.\(detailPage\.dataset\.mode/);
+  assert.match(app, /stage\.querySelector\('\.insane-history-hero'\)\)[\s\S]*?observeInsaneCardMotion\(stage\)/);
+  assert.match(cardMotion, /\.insane-history-hero > \.insane-history-hero-canvas/);
 
   const detail = {
     match: {
@@ -872,10 +872,10 @@ test('Livonym 历史详情页具备专属深色 UI 与突出 Livonym 标识', ()
     }
   };
   const html = matchDetailMarkup(detail, {}, 'U2');
-  assert.match(html, /class="page match-detail-page match-detail-page--livonym" data-screen="match-detail" data-mode="livonym"/);
-  assert.match(html, /class="livonym-history-hero" data-mode="livonym">\s*<canvas class="livonym-history-hero-canvas" aria-hidden="true"><\/canvas>/);
+  assert.match(html, /class="page match-detail-page match-detail-page--insane match-detail-page--livonym" data-screen="match-detail" data-mode="livonym" data-insane="1"/);
+  assert.match(html, /class="insane-history-hero livonym-history-hero" data-mode="livonym">\s*<canvas class="insane-history-hero-canvas" aria-hidden="true"><\/canvas>/);
   assert.doesNotMatch(html, /livonym-history-mode/);
-  assert.match(html, /<h1>[\s\S]*class="player-identity result-title-name"[\s\S]*乙[\s\S]*<\/h1>\s*<p class="livonym-history-subtitle">共 1 棒结束<\/p>/);
+  assert.match(html, /<h1>[\s\S]*class="player-identity result-title-name"[\s\S]*乙[\s\S]*<\/h1>\s*<p class="insane-history-subtitle">共 1 棒结束<\/p>/);
   assert.match(html, /class="match-fact-mode match-fact-mode--livonym"[\s\S]*?match-fact-mode-badge[\s\S]*?insane-mark--livonym[\s\S]*?class="wm-livonym"[\s\S]*?<strong>即时竞猜<\/strong>/);
   assert.match(html, /class="match-detail-players"[\s\S]*?<strong>乙<\/strong><span>UID：U2<\/span>/);
   assert.doesNotMatch(html, /match-detail-players--livonym/);
@@ -884,17 +884,17 @@ test('Livonym 历史详情页具备专属深色 UI 与突出 Livonym 标识', ()
     id: 'm-lv-list', roomCode: '12345', mode: 'livonym', outcome: 'played',
     totalRounds: 3, startedAt: 1700000000000, players: ['甲', '乙']
   }, {});
-  assert.match(listHtml, /class="profile-match profile-match--livonym" data-mode="livonym"/);
+  assert.match(listHtml, /class="profile-match profile-match--insane" data-mode="livonym"/);
   // 首行只放头像、名字与日期；第二行只显示「共 3 棒」，并把无胶囊的 Livonym 标识放在第三列主题位
   const headingPart = listHtml.match(/class="profile-match-heading">[\s\S]*?<span class="profile-match-meta">/)?.[0] || '';
   const metaPart = listHtml.match(/class="profile-match-meta">[\s\S]*?<span class="profile-match-open">/)?.[0] || '';
-  assert.doesNotMatch(headingPart, /profile-match-livonym-tag/);
+  assert.doesNotMatch(headingPart, /profile-match-mode-tag/);
   assert.match(metaPart, /class="profile-match-outcome"[^>]*>[\s\S]*?<span>共 3 棒<\/span>/);
   assert.doesNotMatch(metaPart, /即时竞猜 ·/);
-  assert.match(metaPart, /profile-match-room[\s\S]*?class="profile-match-livonym-tag"[\s\S]*?insane-mark insane-mark--livonym[\s\S]*?class="wm-livonym"/);
-  assert.match(styles, /\.profile-match--livonym \{[\s\S]*?margin:\s*8px 0;/);
+  assert.match(metaPart, /profile-match-room[\s\S]*?class="profile-match-mode-tag"[\s\S]*?insane-mark insane-mark--livonym[\s\S]*?class="wm-livonym"/);
+  assert.match(styles, /\.profile-match--insane \{[\s\S]*?margin:\s*8px 0;/);
   const normLinkRule = styles.match(/\.profile-match-link \{[^}]*\}/)?.[0] || '';
   assert.doesNotMatch(normLinkRule, /margin-inline:\s*-12px/);
-  const livTagRule = styles.match(/\.profile-match-livonym-tag \{[^}]*\}/)?.[0] || '';
+  const livTagRule = styles.match(/\.profile-match-mode-tag \{[^}]*\}/)?.[0] || '';
   assert.doesNotMatch(livTagRule, /border-radius:\s*999px/);
 });

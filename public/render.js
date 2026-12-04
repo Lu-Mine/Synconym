@@ -161,9 +161,9 @@ export function settingsMarkup(settings, editable, showInsane = false) {
   const livonym = settings.mode === 'livonym';
   const blitz = settings.mode === 'blitz';
   const modeControl = livonym
-    ? `<span class="livonym-mode" role="img" aria-label="即时竞猜">${modeWordmarkMarkup('livonym')}</span>`
+    ? `<span class="insane-mode-row" role="img" aria-label="即时竞猜">${modeWordmarkMarkup('livonym')}</span>`
     : blitz
-      ? `<span class="livonym-mode" role="img" aria-label="极速闪电">${modeWordmarkMarkup('blitz')}</span>`
+      ? `<span class="insane-mode-row" role="img" aria-label="极速闪电">${modeWordmarkMarkup('blitz')}</span>`
       : control('mode', 'segmented', segmented('mode', settings.mode, [{ value: 'free', label: '自由' }, { value: 'theme', label: '主题' }], false, insaneEntry));
   return `<section class="settings" data-editable="${editable}" data-mode="${escapeHtml(settings.mode)}" aria-label="房间设置">
     <div class="setting-row">
@@ -179,7 +179,7 @@ export function settingsMarkup(settings, editable, showInsane = false) {
       ${control('roundsPerPlayer', 'segmented', segmented('roundsPerPlayer', settings.roundsPerPlayer, [1, 2].map((value) => ({ value, label: `${value} 轮` }))))}
     </div>` : blitz ? `<div class="setting-row setting-row-rules">
       <span class="setting-label">规则</span>
-      <span class="setting-value blitz-rules-note"><span class="setting-value-text">固定 2 人 · 每轮 8 秒 · 公示 3 秒 · 无轮次上限</span></span>
+      <span class="setting-value blitz-rules-note"><span class="setting-value-text">固定 2 人 · 每轮 8 秒 · 揭晓 3 秒 · 12 轮未相遇即断电</span></span>
     </div>` : `<div class="setting-row">
       ${editable ? '<label class="setting-label" for="rounds">轮次上限</label>' : '<span class="setting-label">轮次上限</span>'}
       ${control('maxRounds', 'stepper', `<div class="stepper" role="group" aria-label="轮次上限">
@@ -239,6 +239,10 @@ export function startCountdownMarkup(room) {
         return `<li class="countdown-order-item${idx === 0 ? ' is-active' : ''}"><span class="order-step">${idx + 1}</span>${playerIdentityMarkup(name, { className: 'order-player-identity' })}${arrow}</li>`;
       }).join('')}</ol></div>`
     : (mode === 'livonym' && totalRounds ? `<p class="start-countdown-rounds">共 ${totalRounds} 棒</p>` : '');
+  // 极速闪电没有出题顺序，开局前导只交代节奏与上限。
+  const blitzPrelude = mode === 'blitz'
+    ? `<p class="start-countdown-rounds">2 人 · 每轮 8 秒写词 / 3 秒揭晓 · 12 轮未相遇即断电</p>`
+    : '';
   return `<div class="start-countdown" data-screen="countdown" data-room="${escapeHtml(room?.code || '')}" data-mode="${escapeHtml(mode)}" data-beat="5">
     ${fx}
     <div class="start-countdown-content">
@@ -247,6 +251,7 @@ export function startCountdownMarkup(room) {
     <div class="start-countdown-progress" aria-hidden="true">${[1, 2, 3, 4, 5].map((step) => `<span data-step="${step}"></span>`).join('')}</div>
     ${mode === 'theme' && room?.themeName ? `<p class="start-countdown-theme"><span>本局主题</span><strong>${escapeHtml(room.themeName)}</strong></p>` : ''}
     ${clueOrder}
+    ${blitzPrelude}
     </div>
     ${wordmark}
   </div>`;
@@ -725,32 +730,30 @@ const BLITZ_GRADE_LABELS = Object.freeze({
   S: 'S 级 · 心灵感应',
   A: 'A 级 · 默契闪现',
   B: 'B 级 · 渐入佳境',
-  C: 'C 级 · 终成正果'
+  C: 'C 级 · 终成正果',
+  D: '极速断电'
 });
 
-const MATCH_MODE_LABELS = Object.freeze({
-  free: '自由',
-  theme: '主题',
-  livonym: '即时竞猜',
-  blitz: '极速闪电'
-});
+// 服务端权威评级优先；缺 modeDetails 的历史记录按轮数回算，分档与 server/blitz.js 的 BLITZ_GRADES 一致。
+const BLITZ_GRADE_MAX_ROUNDS = Object.freeze([['S', 3], ['A', 5], ['B', 8], ['C', 12]]);
+
+function blitzTierForRounds(rounds) {
+  if (!Number.isInteger(rounds) || rounds < 1) return '';
+  return (BLITZ_GRADE_MAX_ROUNDS.find(([, max]) => rounds <= max) || ['C'])[0];
+}
 
 function resolveBlitzGrade(blitz, rounds = [], roundCount = 0) {
   const rawGrade = blitz?.grade;
-  const tier = typeof rawGrade === 'string'
-    ? rawGrade.toUpperCase()
-    : typeof rawGrade?.tier === 'string'
-      ? rawGrade.tier.toUpperCase()
-      : (() => {
-          for (let i = rounds.length - 1; i >= 0; i -= 1) {
-            const g = rounds[i]?.modeDetails?.grade;
-            if (typeof g === 'string' && g) return g.toUpperCase();
-            if (typeof g?.tier === 'string' && g.tier) return g.tier.toUpperCase();
-          }
-          return Number.isInteger(roundCount) && roundCount >= 1
-            ? (roundCount <= 6 ? 'S' : roundCount <= 12 ? 'A' : roundCount <= 20 ? 'B' : 'C')
-            : '';
-        })();
+  const stored = typeof rawGrade === 'string' ? rawGrade : rawGrade?.tier;
+  let tier = typeof stored === 'string' ? stored.toUpperCase() : '';
+  if (!tier) {
+    for (let i = rounds.length - 1; i >= 0; i -= 1) {
+      const grade = rounds[i]?.modeDetails?.grade;
+      const value = typeof grade === 'string' ? grade : grade?.tier;
+      if (typeof value === 'string' && value) { tier = value.toUpperCase(); break; }
+    }
+  }
+  if (!tier) tier = blitzTierForRounds(roundCount);
   if (!BLITZ_GRADE_LABELS[tier]) return null;
   const label = (typeof blitz?.label === 'string' && blitz.label)
     || (typeof rawGrade?.label === 'string' && rawGrade.label)
@@ -817,7 +820,7 @@ export function profileMatchMarkup(match, query = {}, options = {}) {
       : theme
         ? `<span class="profile-match-theme">${icon('tag', 'profile-match-icon')}<span>${theme}</span></span>`
         : '';
-  const insaneClass = livonym || blitz ? ` profile-match--${match.mode}` : '';
+  const insaneClass = livonym || blitz ? ' profile-match--insane' : '';
   return `<li class="profile-match${insaneClass}"${insaneClass ? ` data-mode="${escapeHtml(match.mode)}"` : ''}>
         <a class="profile-match-link" href="${escapeHtml(historyHref(query, match.id))}">
         <span class="profile-match-heading">
@@ -1177,62 +1180,179 @@ function wordCardsMarkup(players, words = {}, marks = {}, keys = null) {
   }).join('');
 }
 
+// ── 极速闪电 ──
+
+// 每轮的双方词卡：写词阶段只有自己的输入，揭晓阶段两张并排摊开，撞上时整块亮起。
+function blitzWordCardMarkup(player, value, { mine = false, verdict = '' } = {}) {
+  const seat = Number.isInteger(player.seat) && player.seat >= 0 && player.seat < 8 ? player.seat : 0;
+  const hidden = value === undefined || value === null || value === '';
+  return `<li class="blitz-word-card${verdict ? ` is-${verdict}` : ''}${mine ? ' is-mine' : ''}" data-uid="${escapeHtml(player.uid)}" style="--player:var(--player-${seat});--card-color:var(--card-player-${seat})">
+    <div class="blitz-word-owner">${avatarMarkup(player.name || '玩家', 'blitz-word-avatar', { deleted: Boolean(player.deleted) })}<span>${escapeHtml(player.name || '玩家')}</span>${mine ? '<span class="badge me-label">你</span>' : ''}</div>
+    <strong class="blitz-word-value${hidden ? ' is-empty' : ''}">${escapeHtml(hidden ? '——' : String(value))}</strong>
+  </li>`;
+}
+
+function blitzStatusMarkup(players, uid, phase, ui = {}) {
+  const rows = players.map((player) => {
+    const mine = player.uid === uid;
+    const typed = mine ? Boolean(ui.draft) : Boolean(player.typing);
+    const statusKey = player.connected === false ? 'away' : phase === 'bzReveal' ? 'done' : typed ? 'active' : 'waiting';
+    const status = statusKey === 'away' ? '连接中断'
+      : phase === 'bzReveal' ? '已揭晓'
+        : typed ? '正在输入' : '还没开始写';
+    return `<li class="game-status status-${statusKey}"><span class="game-status-name">${avatarMarkup(player.name || '玩家', 'game-status-avatar')}<span>${escapeHtml(player.name || '玩家')}${mine ? '（你）' : ''}</span></span><span class="ready-state">${icon({ waiting: 'clock', active: 'pen-line', done: 'check', away: 'log-out' }[statusKey], 'game-status-icon')}<span>${status}</span></span></li>`;
+  }).join('');
+  return `<section class="surface-block blitz-status-block"><div class="section-heading"><h2>${icon('users')}<span>这一轮</span></h2></div><ul class="game-status-list" id="game-status">${rows}</ul></section>`;
+}
+
 export function blitzMarkup(state, ui = {}) {
   const { room = {}, uid } = state;
   const players = Array.isArray(room.players) ? room.players : [];
   const phase = room.phase;
-  const writeSeconds = Number(room.blitz?.writeSeconds) || 8;
-  const revealSeconds = Number(room.blitz?.revealSeconds) || 3;
-  const pathAvailable = room.round > 2 || (room.round === 2 && phase !== 'bzPlay');
-  const pathButton = pathAvailable ? `<button class="path-open" type="button" data-action="open-path">${icon('route')}<span>思考路径</span></button>` : '';
-  const stageProgress = stageProgressMarkup(phase);
-  const previousRound = phase === 'bzPlay' && Array.isArray(room.history) ? room.history.find((record) => record.n === room.round - 1) : null;
-  const words = phase === 'bzPlay' ? previousRound?.words || {} : room.words || room.history?.at(-1)?.words || {};
-  const marks = phase === 'bzPlay' ? previousRound?.marks || {} : room.marks || room.history?.at(-1)?.marks || {};
-  const keys = phase === 'bzPlay' ? previousRound?.wordKeys : room.wordKeys || room.history?.at(-1)?.wordKeys;
-  const wordCards = wordCardsMarkup(players, words, marks, keys);
-  const statuses = players.map((player) => {
-    const mine = player.uid === uid;
-    const revealed = phase === 'bzReveal' && marks[player.uid] !== 'empty';
-    const statusKey = player.connected === false
-      ? 'away'
-      : phase === 'bzReveal'
-        ? (revealed ? 'done' : 'waiting')
-        : (player.typing || (mine && ui.draft))
-          ? 'active'
-          : 'waiting';
-    const status = statusKey === 'away'
-      ? '连接中断'
-      : phase === 'bzReveal'
-        ? (revealed ? '已作答' : '未作答')
-        : (statusKey === 'active' ? '正在输入' : '未开始');
-    return gameStatusItemMarkup(player, statusKey, status, mine);
-  }).join('');
-  const statusBlock = `<section class="surface-block game-status-block"><div class="section-heading"><h2>玩家状态</h2></div><ul class="game-status-list" id="game-status">${statuses}</ul></section>`;
-  return `<div class="page writing-page blitz-page" data-screen="${escapeHtml(phase)}" data-room="${escapeHtml(room.code || '')}" data-round="${escapeHtml(room.round ?? '')}">
+  const blitz = room.blitz || {};
+  const writeSeconds = Number(blitz.writeSeconds) || 8;
+  const revealSeconds = Number(blitz.revealSeconds) || 3;
+  const maxRounds = Number(blitz.maxRounds) || 12;
+  const round = Number(room.round) || 1;
+  const isLastRound = round >= maxRounds;
+  const history = Array.isArray(room.history) ? room.history : [];
+  const current = phase === 'bzReveal' ? history.at(-1) : null;
+  const previous = phase === 'bzPlay' ? history.at(-1) : null;
+  const alone = players.length < 2;
+
+  const title = phase === 'bzReveal'
+    ? (alone ? '这一轮的词' : '还没撞上')
+    : '写下此刻想到的词';
+  const copy = phase === 'bzReveal'
+    ? (alone ? '对手已断开，本轮不计为相遇。' : isLastRound ? '打满 12 轮仍未相遇，本局到此断电。' : `未相遇，${revealSeconds} 秒后自动开始下一轮。`)
+    : `双方同时写，${writeSeconds} 秒后一起揭晓；写一样的词就撞上了。`;
+
+  const revealCards = current
+    ? `<ul class="blitz-word-grid">${players.map((player) => blitzWordCardMarkup(player, current.words?.[player.uid], {
+      mine: player.uid === uid,
+      verdict: current.outcome === 'exact' ? 'hit' : 'miss'
+    })).join('')}</ul>`
+    : '';
+  const previousBlock = previous
+    ? `<div id="previous-words"><section class="surface-block blitz-previous-block"><div class="section-heading"><h2>${icon('route')}<span>上一轮</span></h2><span class="blitz-previous-verdict">${previous.outcome === 'exact' ? '撞上了' : '未相遇'}</span></div><ul class="blitz-word-grid is-compact">${players.map((player) => blitzWordCardMarkup(player, previous.words?.[player.uid], { mine: player.uid === uid })).join('')}</ul></section></div>`
+    : '<div id="previous-words"></div>';
+
+  const clock = phase === 'bzPlay'
+    ? `<div class="writing-clock" role="timer" aria-live="off">${icon('clock')}<span id="countdown">–</span></div>`
+    : `<div class="writing-clock" role="timer" aria-live="off">${icon('clock')}<span id="countdown">–</span></div>`;
+  const timerBar = phase === 'bzPlay'
+    ? `<div class="blitz-timer-bar" role="progressbar" aria-label="本轮剩余时间" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" style="--blitz-progress:1"><span class="blitz-timer-fill"></span></div>`
+    : '';
+
+  return `<div class="page writing-page blitz-page" data-role="racer" data-screen="${escapeHtml(phase)}" data-room="${escapeHtml(room.code || '')}" data-round="${escapeHtml(room.round ?? '')}">
     <div class="game-info">
     <section class="writing-stage">
-      ${phase === 'bzPlay' ? '<div class="blitz-timer-bar" role="progressbar" aria-label="本轮剩余时间" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" style="--blitz-progress:1"><span class="blitz-timer-fill"></span></div>' : ''}
-      <div class="stage-meta"><span class="stage-round">第 ${escapeHtml(room.round ?? '–')} 轮</span><nav class="stage-progress" aria-label="对局阶段">${stageProgress}</nav>${roomCodeMarkup(room.code || '–', 'stage-room')}</div>
+      ${timerBar}
+      <div class="stage-meta"><span class="stage-round">第 ${escapeHtml(round)} / ${escapeHtml(maxRounds)} 轮</span><nav class="stage-progress" aria-label="对局阶段">${stageProgressMarkup(phase)}</nav>${roomCodeMarkup(room.code || '–', 'stage-room')}</div>
       <div class="stage-content">
-        <div class="stage-copy">
-          <h1>${phase === 'bzPlay' ? '写下此刻想到的词' : '这一轮的词'}</h1>
-          <p>${phase === 'bzPlay' ? `不用提交，${escapeHtml(writeSeconds)} 秒结束后自动揭晓` : `未相遇，${escapeHtml(revealSeconds)} 秒后自动下一轮`}</p>
-        </div>
-        <div class="writing-clock" role="timer" aria-live="off">${icon('clock')}<span id="countdown">–</span></div>
+        <div class="stage-copy"><h1>${escapeHtml(title)}</h1><p>${escapeHtml(copy)}</p></div>
+        ${clock}
       </div>
     </section>
-    ${statusBlock}
-    <button class="button secondary game-wide game-leave" type="button" data-action="leave">${icon('log-out')}<span>退出房间</span></button>
+    ${phase === 'bzReveal' ? `<section class="surface-block blitz-reveal-block" aria-label="本轮的词">${revealCards}</section>` : ''}
+    ${blitzStatusMarkup(players, uid, phase, ui)}
+    ${phase === 'bzPlay' ? previousBlock : ''}
     </div>
     <div class="game-controls">
-    ${phase === 'bzPlay' ? `<div id="previous-words">${previousRound ? `<section class="surface-block"><div class="section-heading"><h2>上一轮的词</h2>${pathButton}</div><ul class="word-grid">${wordCards}</ul></section>` : ''}</div>` : ''}
-    ${phase === 'bzPlay' ? `<form id="word-form" class="surface-block game-form blitz-word-form"><label for="word-input">你的词</label><input id="word-input" class="input" value="${escapeHtml(ui.draft || '')}" autocomplete="off" spellcheck="false" placeholder="输入 1–12 个汉字、字母或数字"><p class="game-hint">不用提交，${escapeHtml(writeSeconds)} 秒结束后自动揭晓</p></form>` : ''}
-    ${phase === 'bzReveal' ? `<section class="surface-block blitz-reveal-block"><div class="section-heading"><h2>本轮的词</h2>${pathButton}</div><ul class="word-grid">${wordCards}</ul><p class="game-hint game-center">未相遇，${escapeHtml(revealSeconds)} 秒后自动下一轮</p></section>` : ''}
+    ${phase === 'bzPlay' ? `<form id="word-form" class="surface-block game-form blitz-word-form">
+      <label for="word-input">你的词</label>
+      <input id="word-input" class="input" value="${escapeHtml(ui.draft || '')}" autocomplete="off" spellcheck="false" placeholder="输入 1–12 个汉字、字母或数字">
+      <p class="game-hint">边打边存，不用回车；${escapeHtml(writeSeconds)} 秒一到自动揭晓。</p>
+    </form>` : ''}
+    <button class="button secondary game-wide game-leave" type="button" data-action="leave">${icon('log-out')}<span>退出房间</span></button>
     </div>
   </div>`;
 }
 
+// 成绩条：评级、轮数与总用时，结算页与历史详情共用。
+export function blitzResultBoardMarkup(room) {
+  const blitz = room.blitz || {};
+  const rounds = Array.isArray(room.history) ? room.history : [];
+  const totalRounds = Number(room.totalRounds) > 0 ? Number(room.totalRounds) : rounds.length;
+  const maxRounds = Number(blitz.maxRounds) || Number(room.maxRounds) || 12;
+  const grade = resolveBlitzGrade(blitz, rounds, totalRounds);
+  const durationMs = resolveBlitzDurationMs(blitz, rounds);
+  const blackout = Boolean(blitz.blackout) || (blitz.grade && blitz.grade.tier === 'D');
+  const metrics = [
+    ['rotate-ccw', '消耗轮数', `${totalRounds} / ${maxRounds} 轮`],
+    ['clock', '总用时', durationMs === null ? '–' : `${(durationMs / 1000).toFixed(1)} 秒`],
+    ['sparkles', '评级', blackout ? '极速断电' : (grade?.label || '–')]
+  ];
+  return `<section class="surface-block blitz-result-board">
+    <div class="section-heading"><h2>${icon('sparkles')}<span>本局成绩</span></h2>${blitzGradeBadgeMarkup(grade)}</div>
+    <dl class="blitz-metric-list">${metrics.map(([glyph, label, value]) => `<div class="blitz-metric"><dt>${icon(glyph)}<span>${label}</span></dt><dd>${escapeHtml(value)}</dd></div>`).join('')}</dl>
+  </section>`;
+}
+
+// 逐轮回顾：一轮一页，每页就是那一轮的双方词卡与相遇结果。
+export function blitzReviewMarkup(room, uid) {
+  const rounds = Array.isArray(room.history) ? room.history : [];
+  const players = room.resultPlayers || room.players || [];
+  if (!rounds.length) return '<p class="path-empty">这一局没有打完的轮次。</p>';
+  const nameOf = (id) => players.find((player) => player.uid === id)?.name || '已离开的玩家';
+  const seated = players.map((player) => ({ ...player }));
+  const pages = rounds.map((record) => {
+    const matched = record.outcome === 'exact';
+    const ids = [...new Set([...seated.map((player) => player.uid), ...Object.keys(record.words || {})])];
+    const cards = ids.map((id) => blitzWordCardMarkup(
+      seated.find((player) => player.uid === id) || { uid: id, name: nameOf(id) },
+      record.words?.[id],
+      { mine: id === uid, verdict: matched ? 'hit' : 'miss' }
+    )).join('');
+    return `<div class="insane-review-page blitz-review-page" data-round="${escapeHtml(record.n)}" role="group" aria-label="第 ${escapeHtml(record.n)} 轮">
+      <div class="blitz-review-heading"><span class="blitz-review-round">第 ${escapeHtml(record.n)} 轮</span><span class="blitz-review-verdict${matched ? ' is-hit' : ''}">${icon(matched ? 'check' : 'x')}<span>${matched ? '撞上了' : '未相遇'}</span></span></div>
+      <ul class="blitz-word-grid">${cards}</ul>
+    </div>`;
+  }).join('');
+  const pager = rounds.length > 1
+    ? `<nav class="insane-review-pagination" data-review-pagination aria-label="逐轮回顾翻页">
+        <button type="button" data-review-step="-1" aria-label="上一轮" disabled>${icon('arrow-left')}</button>
+        <span class="insane-review-page-count" data-review-count aria-live="polite">1 / ${rounds.length}</span>
+        <button type="button" data-review-step="1" aria-label="下一轮">${icon('arrow-right')}</button>
+      </nav>`
+    : '';
+  return `<div class="insane-review-carousel" data-review-carousel>
+    ${pager}<div class="insane-review-pages scrollbars-hidden" data-review-pages role="region" aria-label="逐轮回顾，可滑动翻页" tabindex="0">${pages}</div>
+  </div>`;
+}
+
+// 结算与历史详情共用的折叠块。
+export function blitzReviewBlock(room, open = false, uid) {
+  return `<details class="surface-block result-votes blitz-review"${open ? ' open' : ''}><summary><span class="result-votes-label">${icon('route', 'result-votes-title-icon')}<span>逐轮回顾</span></span>${icon('chevron-down', 'result-votes-icon')}</summary>${blitzReviewMarkup(room, uid)}</details>`;
+}
+
+export function blitzResultMarkup(state) {
+  const { room, uid } = state;
+  return `<div class="page result-page blitz-result-page" data-screen="${escapeHtml(room.phase === 'rematch' ? 'rematch' : 'result')}" data-room="${escapeHtml(room.code)}">
+    ${headingMarkup('section', 'result-heading', `<h1>${resultTitleMarkup(room)}</h1><p>${escapeHtml(resultSummary(room))}</p>`, headingMetaMarkup(room.code, room))}
+    <div class="result-aside">
+      <div id="result-rematch" class="result-rematch-group">${rematchMarkup(state)}</div>
+    </div>
+    <div class="result-main">
+      ${blitzResultBoardMarkup(room)}
+      ${blitzReviewBlock(room, true, uid)}
+    </div>
+  </div>`;
+}
+
+// 狂意页极速闪电演示：同一套舞台、词卡与结算条，只要 8 秒写词 + 3 秒揭晓的节奏。
+export function blitzDemoMarkup() {
+  const [a, b] = DEMO_PLAYERS;
+  const stage = `<div class="writing-stage"><div class="blitz-timer-bar" data-demo-timer style="--blitz-progress:1"><span class="blitz-timer-fill"></span></div><div class="stage-meta"><span class="stage-round">第 2 / 12 轮</span><nav class="stage-progress">${stageProgressMarkup('bzPlay')}</nav>${roomCodeMarkup('12345', 'stage-room')}</div><div class="stage-content"><div class="stage-copy"><h1>写下此刻想到的词</h1><p>双方同时写，8 秒后一起揭晓。</p></div><div class="writing-clock demo-clock">${icon('clock')}<span>06 秒</span></div></div></div>`;
+  const playPanel = `<div class="blitz-demo-panel is-shown" data-demo-panel="play">
+    <div class="surface-block game-form"><label>你的词</label><div class="input is-focused demo-input"><span data-demo-typed></span><i class="demo-caret"></i></div><p class="game-hint">边打边存，不用回车。</p></div>
+  </div>`;
+  const revealPanel = `<div class="blitz-demo-panel" data-demo-panel="reveal">
+    <section class="surface-block blitz-reveal-block"><ul class="blitz-word-grid">${blitzWordCardMarkup(a, '潮汐', { mine: true, verdict: 'hit' })}${blitzWordCardMarkup(b, '潮汐', { verdict: 'hit' })}</ul></section>
+    <p class="game-hint game-center">撞上了，S 级 · 心灵感应</p>
+  </div>`;
+  return storyDemo('blitz-demo', 'blitz', `${stage}<div class="demo-panels">${playPanel}${revealPanel}</div>`);
+}
 function wordCardMarkup(player, value, duplicate = false) {
   const seat = Number.isInteger(player.seat) && player.seat >= 0 && player.seat < 8 ? player.seat : 0;
   // 已注销玩家的词会被剥离，这里留一条斜杠占位，不显示任何原文。
@@ -1345,11 +1465,12 @@ export function resultSummary(room) {
   const history = Array.isArray(room?.history) ? room.history : [];
   if (room?.outcome === 'break') return '崩局投票通过，本局记录不会保存。';
   if (room?.outcome === 'played') return `共 ${history.length} 棒，按总分排名。`;
-  if (room?.mode === 'blitz' && room?.outcome === 'exact') {
+  if (room?.mode === 'blitz') {
     const round = history.at(-1)?.n ?? room?.convergedRound ?? room?.round ?? history.length;
     const durationMs = resolveBlitzDurationMs(room.blitz, history);
     const timePart = durationMs === null ? '' : ` · 用时 ${(durationMs / 1000).toFixed(1)} 秒`;
-    return `第 ${round} 轮闪电相遇${timePart}`;
+    if (room.outcome === 'none' || room.blitz?.blackout) return `打满 ${history.length} 轮仍未相遇，本局极速断电。`;
+    return `第 ${round} 轮撞上同一个词${timePart}`;
   }
   if (room?.outcome === 'exact' || room?.outcome === 'voted') {
     const round = history.at(-1)?.n ?? room?.round;
@@ -1427,18 +1548,15 @@ export function resultMarkup(state) {
       <button class="button secondary" type="button" data-action="leave">${icon('arrow-right')}<span>回主页</span></button>
     </div></section></div>`;
   if (room.mode === 'livonym') return livonymResultMarkup(state);
+  if (room.mode === 'blitz') return blitzResultMarkup(state);
   const players = room.resultPlayers || room.players || [];
   const history = room.history || [];
   const voting = room.phase === 'rematch';
-  const blitz = room.mode === 'blitz';
-  const blitzGrade = blitz ? resolveBlitzGrade(room.blitz, history, history.at(-1)?.n ?? room.round ?? history.length) : null;
-  const blitzBadge = blitzGrade ? `<p class="blitz-result-badges">${blitzGradeBadgeMarkup(blitzGrade)}</p>` : '';
-  const voteRecords = blitz ? '' : voteRecordsMarkup(history, players);
   return `<div class="page result-page" data-screen="${voting ? 'rematch' : 'result'}" data-room="${escapeHtml(room.code)}">
-    ${headingMarkup('section', 'result-heading', `<h1>${resultTitleMarkup(room)}</h1><p>${escapeHtml(resultSummary(room))}</p>${blitzBadge}`, headingMetaMarkup(room.code, room))}
+    ${headingMarkup('section', 'result-heading', `<h1>${resultTitleMarkup(room)}</h1><p>${escapeHtml(resultSummary(room))}</p>`, headingMetaMarkup(room.code, room))}
     <div class="result-aside">
       <div id="result-rematch" class="result-rematch-group">${rematchMarkup(state)}</div>
-      ${blitz ? '' : `<details class="surface-block result-votes"><summary><span class="result-votes-label">${icon('vote', 'result-votes-title-icon')}<span>投票记录</span></span>${icon('chevron-down', 'result-votes-icon')}</summary><ol class="result-vote-records">${voteRecords}</ol></details>`}
+      <details class="surface-block result-votes"><summary><span class="result-votes-label">${icon('vote', 'result-votes-title-icon')}<span>投票记录</span></span>${icon('chevron-down', 'result-votes-icon')}</summary><ol class="result-vote-records">${voteRecordsMarkup(history, players)}</ol></details>
     </div>
     <div class="result-main">${resultPathMarkup({ ...room, players }, { open: true })}</div>
   </div>`;
@@ -1545,7 +1663,7 @@ export function matchDetailMarkup(detail, query = {}, uid = '') {
   return `<div class="page match-detail-page${insane ? ` match-detail-page--insane match-detail-page--${match.mode}` : ''}" data-screen="match-detail" data-mode="${escapeHtml(modeKey)}"${insane ? ' data-insane="1"' : ''}>${back}
     ${headingMarkup('header', `match-detail-heading${insane ? ' match-detail-heading--insane' : ''}`, headingCopy, '')}
     <div class="match-detail-main">
-    ${livonym ? `${livonymResultBoardMarkup(room, uid)}${livonymReviewBlock(room, true, uid)}` : blitz ? resultPathMarkup(room, { open: true }) : resultPathMarkup(room, { open: false })}
+    ${livonym ? `${livonymResultBoardMarkup(room, uid)}${livonymReviewBlock(room, true, uid)}` : blitz ? `${blitzResultBoardMarkup(room)}${blitzReviewBlock(room, true, uid)}` : resultPathMarkup(room, { open: false })}
     </div><div class="match-detail-aside">
     <section class="surface-block match-detail-players-block"><div class="section-heading"><h2>${icon('users')}<span>同局玩家</span></h2></div><ul class="match-detail-players">${playerRows}</ul></section>
     ${insane ? '' : `<details class="surface-block result-votes"><summary><span class="result-votes-label">${icon('vote', 'result-votes-title-icon')}<span>逐轮投票记录</span></span>${icon('chevron-down', 'result-votes-icon')}</summary><ol class="result-vote-records">${voteRecordsMarkup(room.history, match.players)}</ol></details>`}
@@ -1978,17 +2096,17 @@ export function livonymReviewMarkup(room, uid) {
   const rounds = livonymReviewRounds(room);
   if (!rounds.length) return '<p class="path-empty">这一局没有打完的棒。</p>';
   // 一棒一页，横向 scroll-snap 翻页；翻页器在页上方，与主页介绍那一套相同。
-  const pages = rounds.map(({ n, details, totals, ids, nameOf }) => `<div class="livonym-review-page" data-round="${escapeHtml(n)}" role="group" aria-label="第 ${escapeHtml(n)} 棒"><div class="livonym-review-secret" aria-label="秘密词"><p class="livonym-secret">${escapeHtml(details.secret || '----')}</p></div>${livonymReviewDescribeMarkup(details)}${livonymScoreCardMarkup({ details, rows: livonymScoreRowsMarkup({ ids, totals, details, uid, nameOf, review: true, roundKey: String(n) }) })}</div>`).join('');
+  const pages = rounds.map(({ n, details, totals, ids, nameOf }) => `<div class="insane-review-page" data-round="${escapeHtml(n)}" role="group" aria-label="第 ${escapeHtml(n)} 棒"><div class="livonym-review-secret" aria-label="秘密词"><p class="livonym-secret">${escapeHtml(details.secret || '----')}</p></div>${livonymReviewDescribeMarkup(details)}${livonymScoreCardMarkup({ details, rows: livonymScoreRowsMarkup({ ids, totals, details, uid, nameOf, review: true, roundKey: String(n) }) })}</div>`).join('');
   const pager = rounds.length > 1
-    ? `<nav class="livonym-review-pagination" aria-label="逐棒回顾翻页">
+    ? `<nav class="insane-review-pagination" aria-label="逐棒回顾翻页">
         <button type="button" data-review-step="-1" aria-label="上一棒" disabled>${icon('arrow-left')}</button>
-        <span class="livonym-review-page-count" aria-live="polite">1 / ${rounds.length}</span>
+        <span class="insane-review-page-count" aria-live="polite">1 / ${rounds.length}</span>
         <button type="button" data-review-step="1" aria-label="下一棒">${icon('arrow-right')}</button>
       </nav>
       `
     : '';
-  return `<div class="livonym-review-carousel">
-      ${pager}<div class="livonym-review-pages scrollbars-hidden" role="region" aria-label="逐棒回顾，可滑动翻页" tabindex="0">${pages}</div>
+  return `<div class="insane-review-carousel">
+      ${pager}<div class="insane-review-pages scrollbars-hidden" role="region" aria-label="逐棒回顾，可滑动翻页" tabindex="0">${pages}</div>
     </div>`;
 }
 

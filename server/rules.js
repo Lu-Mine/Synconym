@@ -13,6 +13,9 @@ export const DEFAULT_SETTINGS = Object.freeze({
 // 各模式的最大人数：即时竞猜一人出题、其余抢猜，需要更多座位；极速闪电固定双人。
 export const MODE_CAPACITY = Object.freeze({ free: 4, theme: 4, livonym: 8, blitz: 2 });
 
+// 极速闪电的轮次上限是规则常量而不是可调设置：打满即断电结束。
+export const BLITZ_MAX_ROUNDS = 12;
+
 export function modeCapacity(mode) {
   return MODE_CAPACITY[mode] ?? MODE_CAPACITY.free;
 }
@@ -62,7 +65,7 @@ export function validateSettings(settings) {
   }
   return {
     mode: raw.mode,
-    maxRounds: isBlitz ? 0 : maxRounds,
+    maxRounds: isBlitz ? BLITZ_MAX_ROUNDS : maxRounds,
     writeSeconds,
     prepareSeconds,
     banRepeat: isBlitz ? false : raw.banRepeat,

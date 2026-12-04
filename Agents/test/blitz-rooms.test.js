@@ -4,7 +4,7 @@ import { once } from 'node:events';
 import { RoomManager, createMemoryDb } from '../../server/rooms.js';
 import { createDatabase } from '../../server/db.js';
 import { createSynconymServer } from '../../server/index.js';
-import { BLITZ_PLAY_SECONDS, BLITZ_REVEAL_SECONDS } from '../../server/blitz.js';
+import { BLITZ_PLAY_SECONDS, BLITZ_REVEAL_SECONDS, BLITZ_MAX_ROUNDS } from '../../server/blitz.js';
 
 function client(manager, uid) {
   const connection = manager.connect(uid);
@@ -74,7 +74,7 @@ function startToPlay(t, options = {}) {
 test('Blitz 模式严格限制 2 人，强固定房间配置，第 3 人不能加入', (t) => {
   const { manager, host, room } = setupBlitz(t, { settings: { maxRounds: 8, banRepeat: true } });
   assert.equal(room.mode, 'blitz');
-  assert.equal(room.maxRounds, 0);
+  assert.equal(room.maxRounds, BLITZ_MAX_ROUNDS);
   assert.equal(room.banRepeat, false);
   assert.equal(room.themeId, null);
 
@@ -86,7 +86,7 @@ test('Blitz 模式严格限制 2 人，强固定房间配置，第 3 人不能�
   assert.throws(() => manager.handle(third, { type: 'joinRoom', code: room.code }), /房间已满/);
 
   send(t, manager, host, { type: 'updateSettings', maxRounds: 16, banRepeat: true });
-  assert.equal(room.maxRounds, 0);
+  assert.equal(room.maxRounds, BLITZ_MAX_ROUNDS);
   assert.equal(room.banRepeat, false);
 });
 
@@ -119,10 +119,12 @@ test('bzPlay 下允许 100ms 节流的 typing/draft，拒绝 submitWord，且 se
   assert.equal('draft' in hostView, false);
   assert.equal(snap.blitz.writeSeconds, 8);
   assert.equal(snap.blitz.revealSeconds, 3);
+  assert.equal(snap.blitz.maxRounds, BLITZ_MAX_ROUNDS);
+  assert.equal(snap.blitz.blackout, false);
   assert.equal(snap.blitz.blitzStartedAt, room.blitz.blitzStartedAt);
 });
 
-test('8 秒到期未相遇进 3 秒 bzReveal，3 秒到期自动进下一轮，无轮次上限且允许重复词', (t) => {
+test('8 秒到期未相遇进 3 秒 bzReveal，3 秒到期自动进下一轮，允许重复词', (t) => {
   const { manager, room, host, guest } = startToPlay(t);
   const firstPlayStart = room.blitz.blitzStartedAt;
 
@@ -149,8 +151,8 @@ test('8 秒到期未相遇进 3 秒 bzReveal，3 秒到期自动进下一轮，�
   assert.equal(room.blitz.blitzStartedAt, firstPlayStart);
   assert.equal(room.players.find((p) => p.uid === host.uid).draft, '');
 
-  // 跑过 20 轮（无轮次上限），并在第 21 轮重复使用第 1 轮用过的词「太阳」达成精确相遇（C 级）
-  for (let r = 2; r <= 20; r += 1) {
+  // 第 2-3 轮继续错过：重复使用第 1 轮用过的词也不拦截
+  for (let r = 2; r <= 3; r += 1) {
     assert.equal(room.phase, 'bzPlay');
     assert.equal(room.round, r);
     send(t, manager, host, { type: 'typing', word: '太阳' }, 101);
@@ -159,29 +161,53 @@ test('8 秒到期未相遇进 3 秒 bzReveal，3 秒到期自动进下一轮，�
     assert.equal(room.phase, 'bzReveal');
     expire(t, manager, room);
   }
-  assert.equal(room.round, 21);
+  assert.equal(room.round, 4);
   assert.equal(room.phase, 'bzPlay');
 
-  // 第 21 轮用繁体与空格重复「太阳」：不拦截重复词，8 秒到期直达结算（跳过 bzReveal）
+  // 第 4 轮用繁体与空格重复「太阳」：不拦截重复词，8 秒到期直达结算（跳过 bzReveal）
   send(t, manager, host, { type: 'typing', word: '太陽' }, 101);
   send(t, manager, guest, { type: 'typing', word: ' 太阳 ' }, 101);
   expire(t, manager, room);
   assert.equal(room.phase, 'result');
   assert.equal(room.outcome, 'exact');
-  assert.equal(room.history.length, 21);
+  assert.equal(room.history.length, 4);
   assert.equal(room.history.at(-1).outcome, 'exact');
-  assert.deepEqual(room.blitz.grade, { tier: 'C', label: 'C 级 · 终成正果' });
+  assert.deepEqual(room.blitz.grade, { tier: 'A', label: 'A 级 · 默契闪现' });
   assert.equal(room.blitz.durationMs, Date.now() - firstPlayStart);
-  assert.equal(room.history.at(-1).modeDetails.grade, 'C');
+  assert.equal(room.history.at(-1).modeDetails.grade, 'A');
+  assert.equal(room.history.at(-1).modeDetails.rounds, 4);
   assert.equal(room.history.at(-1).modeDetails.durationMs, room.blitz.durationMs);
   assert.equal(room.history.at(-1).modeDetails.blitzStartedAt, firstPlayStart);
 });
 
-test('SQLite 落库 maxRounds 为 0，durationMs 不含开局 5 秒且按轮次给出 S/A/B 评级', (t) => {
+test('打满 12 轮仍未相遇直接断电：outcome 为 none，评级为极速断电且不落评级档', (t) => {
+  const { manager, room, host, guest } = startToPlay(t);
+
+  for (let r = 1; r <= BLITZ_MAX_ROUNDS; r += 1) {
+    assert.equal(room.round, r);
+    assert.equal(room.phase, 'bzPlay');
+    send(t, manager, host, { type: 'typing', word: `甲${r}` }, 101);
+    send(t, manager, guest, { type: 'typing', word: `乙${r}` }, 101);
+    expire(t, manager, room);
+    assert.equal(room.phase, 'bzReveal');
+    expire(t, manager, room);
+  }
+
+  assert.equal(room.phase, 'result');
+  assert.equal(room.outcome, 'none');
+  assert.equal(room.history.length, BLITZ_MAX_ROUNDS);
+  assert.equal(room.blitz.blackout, true);
+  assert.deepEqual(room.blitz.grade, { tier: 'D', label: '极速断电' });
+  assert.equal(room.history.at(-1).modeDetails.blackout, true);
+  assert.equal(room.history.at(-1).modeDetails.grade, 'D');
+  assert.equal(room.persisted, true);
+});
+
+test('SQLite 落库记录真实轮次上限，durationMs 不含开局 5 秒且按轮次给出 S/A/B/C 评级', (t) => {
   const db = createDatabase(':memory:');
   t.after(() => db.close());
 
-  // S 级（1-6 轮）
+  // S 级（1-3 轮）
   const envS = startToPlay(t, { db });
   const firstStart = envS.room.blitz.blitzStartedAt;
   assert.equal(firstStart - envS.room.startedAt, 5000);
@@ -194,7 +220,7 @@ test('SQLite 落库 maxRounds 为 0，durationMs 不含开局 5 秒且按轮次�
 
   const saved = db.getMatch(envS.room.matchId);
   assert.equal(saved.mode, 'blitz');
-  assert.equal(saved.maxRounds, 0);
+  assert.equal(saved.maxRounds, BLITZ_MAX_ROUNDS);
   assert.equal(saved.totalRounds, 1);
   assert.equal(saved.convergedRound, 1);
   assert.equal(saved.outcome, 'exact');
@@ -202,29 +228,41 @@ test('SQLite 落库 maxRounds 为 0，durationMs 不含开局 5 秒且按轮次�
   assert.equal(saved.rounds[0].modeDetails.durationMs, 8000);
   assert.equal(saved.rounds[0].modeDetails.blitzStartedAt, firstStart);
 
-  // A 级（7 轮）
+  // A 级（第 4 轮相遇）
   const envA = startToPlay(t, { db });
-  for (let r = 1; r <= 6; r += 1) {
+  for (let r = 1; r <= 3; r += 1) {
     expire(t, envA.manager, envA.room);
     expire(t, envA.manager, envA.room);
   }
   send(t, envA.manager, envA.host, { type: 'typing', word: '咖啡' }, 101);
   send(t, envA.manager, envA.guest, { type: 'typing', word: '咖啡' }, 101);
   expire(t, envA.manager, envA.room);
-  assert.equal(envA.room.history.length, 7);
+  assert.equal(envA.room.history.length, 4);
   assert.deepEqual(envA.room.blitz.grade, { tier: 'A', label: 'A 级 · 默契闪现' });
 
-  // B 级（13 轮）
+  // B 级（第 6 轮相遇）
   const envB = startToPlay(t, { db });
-  for (let r = 1; r <= 12; r += 1) {
+  for (let r = 1; r <= 5; r += 1) {
     expire(t, envB.manager, envB.room);
     expire(t, envB.manager, envB.room);
   }
   send(t, envB.manager, envB.host, { type: 'typing', word: '星辰' }, 101);
   send(t, envB.manager, envB.guest, { type: 'typing', word: '星辰' }, 101);
   expire(t, envB.manager, envB.room);
-  assert.equal(envB.room.history.length, 13);
+  assert.equal(envB.room.history.length, 6);
   assert.deepEqual(envB.room.blitz.grade, { tier: 'B', label: 'B 级 · 渐入佳境' });
+
+  // C 级（第 9 轮相遇）
+  const envC = startToPlay(t, { db });
+  for (let r = 1; r <= 8; r += 1) {
+    expire(t, envC.manager, envC.room);
+    expire(t, envC.manager, envC.room);
+  }
+  send(t, envC.manager, envC.host, { type: 'typing', word: '晚风' }, 101);
+  send(t, envC.manager, envC.guest, { type: 'typing', word: '晚风' }, 101);
+  expire(t, envC.manager, envC.room);
+  assert.equal(envC.room.history.length, 9);
+  assert.deepEqual(envC.room.blitz.grade, { tier: 'C', label: 'C 级 · 终成正果' });
 });
 
 test('断线 90 秒内不暂停计时、当轮记未提交；主动离开或超时即中断不落库', (t) => {
@@ -279,7 +317,7 @@ test('重赛分支：全员再来一局重置 room.blitz，回房间彻底清理
   assert.equal(room.phase, 'countdown');
   assert.equal(room.round, 0);
   assert.equal(room.history.length, 0);
-  assert.deepEqual(room.blitz, { blitzStartedAt: null, durationMs: null, grade: null });
+  assert.deepEqual(room.blitz, { blitzStartedAt: null, durationMs: null, grade: null, blackout: false });
 
   // 再打一轮结算后选回房间
   expire(t, manager, room);

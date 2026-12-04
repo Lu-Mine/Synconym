@@ -2739,7 +2739,7 @@ body[data-scene="breakVote"] .writing-page[data-screen="breakVote"] .writing-sta
 .profile-match-outcome:is([data-outcome="exact"], [data-outcome="voted"]) { color: #187A61; }
 .profile-match-room { font-size: inherit; }
 .profile-match-theme,
-.profile-match-livonym-tag { margin-left: 8px; }
+.profile-match-mode-tag { margin-left: 8px; }
 .profile-match-open { display: none; align-items: center; gap: 6px; color: var(--accent); font-size: 13px; }
 .profile-match-open .icon { width: 16px; height: 16px; }
 @media (min-width: 561px) {
@@ -2748,7 +2748,7 @@ body[data-scene="breakVote"] .writing-page[data-screen="breakVote"] .writing-sta
   .profile-match-meta { grid-template-columns: minmax(0, 120px) minmax(0, 96px) minmax(0, 1fr); }
   .profile-match-icon { width: 14px; height: 14px; }
   .profile-match-theme,
-  .profile-match-livonym-tag { padding-left: 12px; }
+  .profile-match-mode-tag { padding-left: 12px; }
   .profile-match-open { display: flex; grid-area: 2 / 2 / 3 / 3; align-self: end; justify-self: end; }
 }
 @media (max-width: 360px) {
@@ -4400,10 +4400,10 @@ body.has-insane-gl[data-insane]::before { display: none; }
   }
 
   /* 房间模式行复用狂意页同一套字标动效，只是不等 hover、常驻播放。 */
-  .livonym-mode .live-char { animation: live-type 2.4s calc(var(--i) * 140ms) infinite; }
-  .livonym-mode .live-i::before { animation: live-dot 1.2s ease-in-out infinite; }
-  .livonym-mode .wm-blitz { animation: blitz-dash .32s ease-in-out infinite alternate; }
-  .livonym-mode .bz-trails { animation: blitz-trails .4s linear infinite; }
+  .insane-mode-row .live-char { animation: live-type 2.4s calc(var(--i) * 140ms) infinite; }
+  .insane-mode-row .live-i::before { animation: live-dot 1.2s ease-in-out infinite; }
+  .insane-mode-row .wm-blitz { animation: blitz-dash .32s ease-in-out infinite alternate; }
+  .insane-mode-row .bz-trails { animation: blitz-trails .4s linear infinite; }
 
   .insane-card--impostor:is(:hover, :has(.insane-card-row:focus-visible), :has(.insane-details[open])) {
     --orb-b-motion: translateX(2px);
@@ -4578,7 +4578,7 @@ body.has-insane-gl[data-insane]::before { display: none; }
   .insane-card::after { display: none; }
   .insane-card-canvas { display: none; }
   .insane-preview-canvas { display: none; }
-  .livonym-history-hero-canvas { display: none; }
+  .insane-history-hero-canvas { display: none; }
   .insane-preview--bridge .br-leap { opacity: 1; }
   .insane-preview--bridge .br-letter::before { opacity: 0; }
 }
@@ -4871,7 +4871,7 @@ html[data-scene-motion="erosion"][data-scene-direction="backward"]::view-transit
 }
 
 /* 顶栏的聚焦环在深色底上换成浅紫。 */
-body:is([data-insane], :has(.match-detail-page[data-mode="livonym"])) .site-header :focus-visible { outline-color: #d8baff; }
+body:is([data-insane], :has(.match-detail-page[data-insane])) .site-header :focus-visible { outline-color: #d8baff; }
 @media (prefers-reduced-motion: reduce) {
   html[data-scene-motion="erosion"]::view-transition-old(root),
   html[data-scene-motion="erosion"]::view-transition-new(root) { animation: none !important; }
@@ -5372,8 +5372,8 @@ body[data-insane] .button.primary.is-correct:disabled { color: #071026; backgrou
   font-size: 14px;
 }
 /* 模式行只放英文艺术字：字形、配色与动效跟狂意页完全一致，只是常驻播放。 */
-.livonym-mode { display: inline-flex; align-items: center; }
-.livonym-mode .mode-wordmark {
+.insane-mode-row { display: inline-flex; align-items: center; }
+.insane-mode-row .mode-wordmark {
   position: relative;
   display: inline-flex;
   align-items: baseline;
@@ -5435,13 +5435,13 @@ body[data-insane] .button.primary.is-correct:disabled { color: #071026; backgrou
 .livonym-badge-row.is-award-guess { --award-tint: #E5A00D; --award-ink: #8E6100; }
 .livonym-badge-row.is-award-describe { --award-tint: #4B66FF; --award-ink: #344CE0; }
 .livonym-badge-row.is-award-fastest { --award-tint: #0E9F6E; --award-ink: #087A53; }
-body:is([data-insane], :has(.match-detail-page[data-mode="livonym"])) .livonym-badge-row {
+body:is([data-insane], :has(.match-detail-page[data-insane])) .livonym-badge-row {
   background: color-mix(in srgb, var(--award-tint) 14%, var(--bg-subtle));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--award-tint) 28%, transparent);
 }
-body:is([data-insane], :has(.match-detail-page[data-mode="livonym"])) .livonym-badge-row.is-award-guess { --award-tint: #F6C85F; --award-ink: #F8D47C; }
-body:is([data-insane], :has(.match-detail-page[data-mode="livonym"])) .livonym-badge-row.is-award-describe { --award-tint: #A0A9FF; --award-ink: #B7BFFF; }
-body:is([data-insane], :has(.match-detail-page[data-mode="livonym"])) .livonym-badge-row.is-award-fastest { --award-tint: #4DDCAE; --award-ink: #6FE8C1; }
+body:is([data-insane], :has(.match-detail-page[data-insane])) .livonym-badge-row.is-award-guess { --award-tint: #F6C85F; --award-ink: #F8D47C; }
+body:is([data-insane], :has(.match-detail-page[data-insane])) .livonym-badge-row.is-award-describe { --award-tint: #A0A9FF; --award-ink: #B7BFFF; }
+body:is([data-insane], :has(.match-detail-page[data-insane])) .livonym-badge-row.is-award-fastest { --award-tint: #4DDCAE; --award-ink: #6FE8C1; }
 .livonym-badge-title {
   display: inline-flex;
   align-items: center;
@@ -5455,7 +5455,7 @@ body:is([data-insane], :has(.match-detail-page[data-mode="livonym"])) .livonym-b
 .livonym-badge-name { font-size: 13px; color: var(--ink); }
 .livonym-badge-value { padding-right: 4px; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* 逐棒回顾：一棒一页，翻页器与主页介绍同一套——圆形箭头夹着「1 / n」。 */
-.livonym-review-pages {
+.insane-review-pages {
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: 100%;
@@ -5467,14 +5467,14 @@ body:is([data-insane], :has(.match-detail-page[data-mode="livonym"])) .livonym-b
   overscroll-behavior-x: contain;
   scrollbar-width: none;
 }
-.livonym-review-pages::-webkit-scrollbar, .livonym-review-pages *::-webkit-scrollbar { display: none; }
-.livonym-review-pages * { scrollbar-width: none; }
-.livonym-review-pages:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+.insane-review-pages::-webkit-scrollbar, .insane-review-pages *::-webkit-scrollbar { display: none; }
+.insane-review-pages * { scrollbar-width: none; }
+.insane-review-pages:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 /* 页里只放「本轮结算」卡片的内容，不套框；左右留出边距，排行不贴着容器边缘 */
-.livonym-review-page { min-width: 0; width: 100%; padding-inline: 12px; scroll-snap-align: start; scroll-snap-stop: always; overflow-x: clip; }
+.insane-review-page { min-width: 0; width: 100%; padding-inline: 12px; scroll-snap-align: start; scroll-snap-stop: always; overflow-x: clip; }
 /* 回顾页里的秘密词直接居中展示，不再保留「本轮秘密词」标题或白卡。 */
 .livonym-review-secret { margin: 0 0 10px; padding: 2px 0 4px; text-align: center; }
-.livonym-review-page .livonym-secret { font-size: 26px; }
+.insane-review-page .livonym-secret { font-size: 26px; }
 .livonym-review-describe {
   display: grid;
   justify-items: center;
@@ -5516,10 +5516,10 @@ body:is([data-insane], :has(.match-detail-page[data-mode="livonym"])) .livonym-b
   color: #C83E2B;
   font-weight: 600;
 }
-body:is([data-insane], :has(.match-detail-page[data-mode="livonym"])) .livonym-score-name.has-wrong .player-identity-name {
+body:is([data-insane], :has(.match-detail-page[data-insane])) .livonym-score-name.has-wrong .player-identity-name {
   color: var(--vermilion);
 }
-.livonym-review-page .livonym-score-row { position: relative; }
+.insane-review-page .livonym-score-row { position: relative; }
 .livonym-review-player-trigger {
   display: inline-flex;
   align-items: center;
@@ -5602,13 +5602,13 @@ body:is([data-insane], :has(.match-detail-page[data-mode="livonym"])) .livonym-s
   overflow-wrap: anywhere;
 }
 .livonym-wrong-popover-empty { margin: 0; color: var(--muted); font-size: 14px; }
-.livonym-review-pagination { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 10px 0 0; }
-.livonym-review-pagination button { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 50%; cursor: pointer; }
-.livonym-review-pagination button:hover:not(:disabled) { color: var(--accent); border-color: var(--accent); }
-.livonym-review-pagination button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-.livonym-review-pagination button:disabled { opacity: .4; cursor: default; }
-.livonym-review-pagination .icon { width: 14px; height: 14px; }
-.livonym-review-page-count { min-width: 3em; color: var(--ink-secondary); font-size: 13px; font-variant-numeric: tabular-nums; text-align: center; }
+.insane-review-pagination { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 10px 0 0; }
+.insane-review-pagination button { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 50%; cursor: pointer; }
+.insane-review-pagination button:hover:not(:disabled) { color: var(--accent); border-color: var(--accent); }
+.insane-review-pagination button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.insane-review-pagination button:disabled { opacity: .4; cursor: default; }
+.insane-review-pagination .icon { width: 14px; height: 14px; }
+.insane-review-page-count { min-width: 3em; color: var(--ink-secondary); font-size: 13px; font-variant-numeric: tabular-nums; text-align: center; }
 @media (prefers-reduced-motion: reduce) {
   .livonym-caret { animation: none; opacity: .5; }
   .guess-form.is-correct { animation: none; box-shadow: 0 0 0 2px color-mix(in srgb, var(--jade) 34%, transparent), 0 0 18px color-mix(in srgb, var(--jade) 26%, transparent); }
@@ -6106,18 +6106,15 @@ body[data-insane][data-insane-mode="bridge"]::before {
   .match-fact-mode-badge .room-mode-badge-wordmark { font-size: 14px; }
 }
 
-/* 档案列表中的 Livonym 局突出样式。 */
-.profile-match--livonym {
-  --mode-a: #8ee4d7;
-  --mode-b: #a0a9ff;
-  --mode-surface: #162f30;
+/* 档案列表中的狂意局突出样式：同一套深色卡片，玩法色由 data-mode 决定。 */
+.profile-match--insane {
   --ink: #f4f3fb;
   --ink-secondary: #cfc9dd;
   --muted: #a9a3bd;
   --card: #15252d;
   --card-hover: #1b313b;
-  --accent: #8ee4d7;
-  --line: rgb(142 228 215 / .24);
+  --accent: var(--mode-a);
+  --line: color-mix(in srgb, var(--mode-a) 24%, transparent);
   /* 与普通条目、搜索栏等宽对齐；1px 边框 + 11px 内边距与普通条目的 12px 内边距保持各列对齐。 */
   margin: 8px 0;
   padding-inline: 0;
@@ -6131,42 +6128,56 @@ body[data-insane][data-insane-mode="bridge"]::before {
   color: var(--ink);
   overflow: hidden;
 }
-.profile-match--livonym + .profile-match:not(.profile-match--livonym) {
+.profile-match--insane[data-mode="livonym"] {
+  --mode-a: #8ee4d7;
+  --mode-b: #a0a9ff;
+  --mode-surface: #162f30;
+  --card: #15252d;
+  --card-hover: #1b313b;
+}
+.profile-match--insane[data-mode="blitz"] {
+  --mode-a: #f9d483;
+  --mode-b: #ff9f8d;
+  --mode-surface: #2b2213;
+  --card: #241f16;
+  --card-hover: #2f2818;
+}
+.profile-match--insane + .profile-match:not(.profile-match--insane) {
   border-top-color: transparent;
 }
-.profile-match--livonym .profile-match-link {
+.profile-match--insane .profile-match-link {
   margin-inline: 0;
   padding: 18px 11px;
   border-radius: inherit;
 }
-.profile-match--livonym .profile-match-link:hover {
+.profile-match--insane .profile-match-link:hover {
   background: rgb(142 228 215 / .08);
 }
-.profile-match--livonym .profile-match-avatar,
-.profile-match--livonym .profile-match-avatar-rest {
+.profile-match--insane .profile-match-avatar,
+.profile-match--insane .profile-match-avatar-rest {
   background: #15252d;
   box-shadow: 0 0 0 2px #15252d;
 }
-.profile-match--livonym .profile-match-link:hover .profile-match-avatar,
-.profile-match--livonym .profile-match-link:hover .profile-match-avatar-rest {
+.profile-match--insane .profile-match-link:hover .profile-match-avatar,
+.profile-match--insane .profile-match-link:hover .profile-match-avatar-rest {
   box-shadow: 0 0 0 2px #1b313b;
 }
-.profile-match--livonym .profile-match-outcome {
+.profile-match--insane .profile-match-outcome {
   color: var(--mode-a);
 }
-.profile-match--livonym .profile-match-remove {
+.profile-match--insane .profile-match-remove {
   top: 14px;
   right: 11px;
 }
-.profile-match--livonym .profile-match-remove:hover {
+.profile-match--insane .profile-match-remove:hover {
   color: #ff9d90;
   background: rgb(255 127 109 / .14);
 }
-.profile-match--livonym .history-hit {
+.profile-match--insane .history-hit {
   background: color-mix(in srgb, var(--mode-a) 28%, transparent);
   color: #fff;
 }
-.profile-match-livonym-tag {
+.profile-match-mode-tag {
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -6177,7 +6188,7 @@ body[data-insane][data-insane-mode="bridge"]::before {
   border: 0;
   background: none;
 }
-.profile-match-meta > .profile-match-livonym-tag > .profile-match-livonym-mark {
+.profile-match-meta > .profile-match-mode-tag > .profile-match-mode-mark {
   position: relative;
   display: block;
   width: 16px;
@@ -6185,7 +6196,7 @@ body[data-insane][data-insane-mode="bridge"]::before {
   flex: none;
   overflow: visible;
 }
-.profile-match-livonym-mark .insane-mark--livonym {
+.profile-match-mode-mark :is(.insane-mark--livonym, .insane-mark--blitz) {
   position: absolute;
   top: 50%;
   left: 50%;
@@ -6195,7 +6206,7 @@ body[data-insane][data-insane-mode="bridge"]::before {
   transform: translate(-50%, -50%) scale(.26);
   transform-origin: center;
 }
-.profile-match-meta > .profile-match-livonym-tag > .profile-match-livonym-wordmark {
+.profile-match-meta > .profile-match-mode-tag > .profile-match-mode-wordmark {
   display: inline-flex;
   align-items: center;
   overflow: visible;
@@ -6206,15 +6217,12 @@ body[data-insane][data-insane-mode="bridge"]::before {
   color: var(--mode-a);
 }
 
-/* Livonym 对局历史详情页专属深色界面与突出模式展示。 */
-body:has(.match-detail-page[data-mode="livonym"]) {
+/* 狂意玩法的对局历史详情页：同一套深色界面，玩法色与背景由 data-mode 决定。 */
+body:has(.match-detail-page[data-insane]) {
   position: relative;
   isolation: isolate;
   color-scheme: dark;
   background: #071026;
-  --mode-a: #8ee4d7;
-  --mode-b: #a0a9ff;
-  --mode-surface: #162f30;
   --mode-surface-active: #1c3c3b;
   --bg: #101428;
   --bg-subtle: #212643;
@@ -6237,43 +6245,63 @@ body:has(.match-detail-page[data-mode="livonym"]) {
   --medal-bronze: #D89A6C;
   color: var(--ink);
 }
-body:has(.match-detail-page[data-mode="livonym"])::before {
+body:has(.match-detail-page[data-mode="livonym"]) {
+  --mode-a: #8ee4d7;
+  --mode-b: #a0a9ff;
+  --mode-surface: #162f30;
+  --mode-surface-active: #1c3c3b;
+  --detail-glow: #185860;
+  --detail-glow-mid: #122c3c;
+  --detail-veil: rgb(4 8 22 / .38);
+  background: #071026;
+}
+body:has(.match-detail-page[data-mode="blitz"]) {
+  --mode-a: #f9d483;
+  --mode-b: #ff9f8d;
+  --mode-surface: #2b2213;
+  --mode-surface-active: #3a2e18;
+  --detail-glow: #6a4a1c;
+  --detail-glow-mid: #2a1f12;
+  --detail-veil: rgb(12 8 2 / .42);
+  background: #0b0a10;
+}
+body:has(.match-detail-page[data-insane])::before {
   inset: 0;
-  background: radial-gradient(ellipse at 42% 46%, #185860 0, #122c3c 42%, transparent 74%);
+  background: radial-gradient(ellipse at 42% 46%, var(--detail-glow) 0, var(--detail-glow-mid) 42%, transparent 74%);
   filter: none;
   opacity: 1;
   animation: none;
 }
-body.has-insane-gl:has(.match-detail-page[data-mode="livonym"])::before { display: none; }
-body:has(.match-detail-page[data-mode="livonym"])::after {
+body.has-insane-gl:has(.match-detail-page[data-insane])::before { display: none; }
+body:has(.match-detail-page[data-insane])::after {
   inset: 0;
-  background: radial-gradient(ellipse at center, transparent 40%, rgb(4 8 22 / .38));
+  background: radial-gradient(ellipse at center, transparent 40%, var(--detail-veil));
   filter: none;
   opacity: 1;
   animation: none;
   -webkit-backdrop-filter: blur(6px) saturate(1.1);
   backdrop-filter: blur(6px) saturate(1.1);
 }
-body:has(.match-detail-page[data-mode="livonym"]) .brand:hover { background: var(--card-hover); }
-body:has(.match-detail-page[data-mode="livonym"]) .toast {
+body:has(.match-detail-page[data-insane]) .brand:hover { background: var(--card-hover); }
+body:has(.match-detail-page[data-insane]) .toast {
   background: #262a4a;
   color: var(--ink);
   box-shadow: 0 8px 24px rgb(0 0 0 / .48), inset 0 0 0 1px rgb(255 255 255 / .08);
 }
-body:has(.match-detail-page[data-mode="livonym"]) :is(.livonym-guessed-rank, .livonym-score-rank) {
+body:has(.match-detail-page[data-insane]) :is(.livonym-guessed-rank, .livonym-score-rank) {
   color: var(--mode-a);
   background: color-mix(in srgb, var(--mode-a) 16%, transparent);
 }
-body:has(.match-detail-page[data-mode="livonym"]) .livonym-gain { --gain-ink: var(--mode-a); }
-body:has(.match-detail-page[data-mode="livonym"]) .livonym-secret {
+body:has(.match-detail-page[data-insane]) .livonym-gain { --gain-ink: var(--mode-a); }
+body:has(.match-detail-page[data-insane]) .livonym-secret {
   text-shadow: 0 0 28px color-mix(in srgb, var(--mode-a) 45%, transparent);
 }
 
-.match-detail-heading--livonym .page-heading-copy {
+.match-detail-heading--insane .page-heading-copy {
   display: grid;
   gap: 14px;
 }
-.livonym-history-hero {
+.insane-history-hero {
   position: relative;
   display: flex;
   align-items: center;
@@ -6290,7 +6318,7 @@ body:has(.match-detail-page[data-mode="livonym"]) .livonym-secret {
     color-mix(in srgb, var(--mode-surface) 84%, #101428);
   box-shadow: 0 16px 40px rgb(4 7 18 / .34), 0 0 32px color-mix(in srgb, var(--mode-a) 8%, transparent);
 }
-.livonym-history-hero::before {
+.insane-history-hero::before {
   content: '';
   position: absolute;
   inset: 0 0 auto;
@@ -6300,7 +6328,7 @@ body:has(.match-detail-page[data-mode="livonym"]) .livonym-secret {
   opacity: .9;
   pointer-events: none;
 }
-.livonym-history-hero-canvas {
+.insane-history-hero-canvas {
   position: absolute;
   inset: 0;
   z-index: 0;
@@ -6308,7 +6336,7 @@ body:has(.match-detail-page[data-mode="livonym"]) .livonym-secret {
   height: 100%;
   pointer-events: none;
 }
-.livonym-history-hero-copy {
+.insane-history-hero-copy {
   position: relative;
   z-index: 1;
   display: flex;
@@ -6319,46 +6347,46 @@ body:has(.match-detail-page[data-mode="livonym"]) .livonym-secret {
   max-width: 100%;
   text-align: left;
 }
-.livonym-history-hero-copy h1 {
+.insane-history-hero-copy h1 {
   margin: 0;
   font-size: clamp(22px, 3.6vw, 30px);
   line-height: 1.3;
   letter-spacing: -.02em;
 }
-.livonym-history-hero-copy .result-title-name {
+.insane-history-hero-copy .result-title-name {
   display: inline-flex;
   align-items: center;
   gap: .22em;
   vertical-align: -.14em;
   line-height: 1.25;
 }
-.livonym-history-hero-copy .result-title-name .player-identity-avatar {
+.insane-history-hero-copy .result-title-name .player-identity-avatar {
   display: block;
   width: 1em;
   height: 1em;
   margin-right: 0;
 }
-.livonym-history-subtitle {
+.insane-history-subtitle {
   margin: 0;
   color: var(--ink-secondary);
   font-size: 14px;
   font-weight: 500;
   line-height: 1.5;
 }
-.match-detail-page--livonym .match-detail-facts {
+.match-detail-page--insane .match-detail-facts {
   margin-top: 0;
   border-color: color-mix(in srgb, var(--mode-a) 22%, var(--line));
 }
 @media (max-width: 600px) {
-  .livonym-history-hero {
+  .insane-history-hero {
     padding: 16px;
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  :is(.profile-match-livonym-tag, .match-fact-mode--livonym) .live-char {
+  :is(.profile-match-mode-tag, .match-fact-mode--livonym) .live-char {
     animation: live-type 2.4s calc(var(--i) * 140ms) infinite;
   }
-  :is(.profile-match-livonym-tag, .match-fact-mode--livonym) .live-i::before {
+  :is(.profile-match-mode-tag, .match-fact-mode--livonym) .live-i::before {
     animation: live-dot 1.2s ease-in-out infinite;
   }
   .match-fact-mode--livonym .insane-mark--livonym i:first-child { animation: join-live-orb-a 2.4s ease-in-out infinite; }
@@ -6408,11 +6436,14 @@ body:has(.match-detail-page[data-mode="livonym"]) .livonym-secret {
   :is(.insane-preview, .insane-how-dialog) .story-demo .stage-room .icon { width: 11px; height: 11px; }
 }
 
-/* 极速闪电（Blitz）：大厅规则行、局内 8 秒进度条与窄屏顺序 */
-/* 极速闪电（Blitz）大厅规则行与局内 8 秒进度条 */
+/* ── 极速闪电（Blitz） ── */
+
+/* 大厅规则行：只读一行，长句自动换行不顶破设置列。 */
 .setting-row-rules { align-items: flex-start; }
 .blitz-rules-note { max-width: 100%; text-align: right; line-height: 1.45; }
 .blitz-rules-note .setting-value-text { white-space: normal; overflow-wrap: anywhere; }
+
+/* 局内：舞台顶部 8 秒进度条，随倒计时按住比例收缩。 */
 .blitz-page .writing-stage { overflow: hidden; }
 .blitz-timer-bar {
   position: absolute;
@@ -6434,24 +6465,111 @@ body:has(.match-detail-page[data-mode="livonym"]) .livonym-secret {
 .blitz-timer-bar.is-urgent .blitz-timer-fill {
   background: linear-gradient(90deg, #ff9f8d, #f9d483);
 }
-.blitz-page :is(.blitz-word-form, .blitz-reveal-block) { order: 1; }
-.blitz-page #previous-words { order: 2; }
-.blitz-page .game-status-block { order: 3; }
-@media (min-width: 1000px) {
-  .blitz-page :is(.blitz-word-form, .blitz-reveal-block, #previous-words, .game-status-block) { order: unset; }
-}
 @media (prefers-reduced-motion: reduce) {
   .blitz-timer-fill { transition: none; }
 }
 
-/* 极速闪电结算与历史详情评级徽章 */
-.blitz-result-badges,
-.blitz-detail-meta {
+/* 一局的双方词卡：座位色只做边线与名字点，撞上时整块换成流光。 */
+.blitz-word-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.blitz-word-card {
+  display: grid;
+  gap: 8px;
+  align-content: space-between;
+  min-width: 0;
+  padding: 12px 14px 14px;
+  border: 1px solid color-mix(in srgb, var(--card-color, var(--line)) 46%, var(--line));
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--card-color, var(--card)) 12%, var(--card));
+}
+.blitz-word-owner {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 8px 12px;
-  margin: 8px 0 4px;
+  gap: 6px;
+  min-width: 0;
+  color: var(--ink-secondary);
+  font-size: 12px;
+  font-weight: 600;
+}
+.blitz-word-owner > span:not(.badge) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.blitz-word-avatar.avatar { width: 20px; height: 20px; flex: none; border-radius: 6px; }
+.blitz-word-value {
+  overflow-wrap: anywhere;
+  font-size: clamp(18px, 3.4vw, 24px);
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--ink);
+}
+.blitz-word-value.is-empty { color: var(--muted); font-weight: 600; }
+.blitz-word-card.is-hit {
+  border-color: color-mix(in srgb, var(--mode-a, #f9d483) 62%, transparent);
+  background:
+    radial-gradient(ellipse 90% 120% at 20% 20%, color-mix(in srgb, var(--mode-a, #f9d483) 22%, transparent), transparent 68%),
+    color-mix(in srgb, var(--card-color, var(--card)) 16%, var(--card));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--mode-a, #f9d483) 24%, transparent);
+}
+.blitz-word-card.is-hit .blitz-word-value { color: color-mix(in srgb, var(--mode-a, #f9d483) 72%, var(--ink)); }
+.blitz-word-card.is-miss { opacity: .92; }
+.blitz-word-card.is-mine .blitz-word-owner { color: var(--ink); }
+.blitz-word-grid.is-compact .blitz-word-value { font-size: 16px; }
+
+.blitz-reveal-block { display: grid; gap: 10px; }
+.blitz-previous-block .section-heading { margin-bottom: 10px; }
+.blitz-previous-verdict {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.blitz-status-block .game-status-list { margin-top: 4px; }
+.blitz-word-form { display: grid; gap: 8px; }
+.blitz-word-form .game-hint { margin: 0; }
+
+/* 窄屏按「先写、再看上一轮」的阅读顺序摊开；宽屏回到双列原样。 */
+@media (max-width: 999px) {
+  .blitz-page .game-info { display: grid; gap: 12px; }
+  .blitz-page .blitz-reveal-block { order: 1; }
+  .blitz-page .blitz-status-block { order: 2; }
+  .blitz-page #previous-words { order: 3; }
+}
+
+/* 结算与历史详情：评级、指标条与逐轮回顾。 */
+.blitz-result-board .section-heading { align-items: center; }
+.blitz-metric-list {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0 0;
+  padding: 0;
+}
+.blitz-metric {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: baseline;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+}
+.blitz-metric dt {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-secondary);
+  font-size: 13px;
+  font-weight: 600;
+}
+.blitz-metric dt .icon { width: 14px; height: 14px; flex: none; }
+.blitz-metric dd {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
 }
 .blitz-grade-badge {
   display: inline-flex;
@@ -6473,24 +6591,60 @@ body:has(.match-detail-page[data-mode="livonym"]) .livonym-secret {
   background: linear-gradient(135deg, rgba(249, 212, 131, .48), rgba(255, 159, 141, .32));
   color: #6b3400;
 }
-body[data-insane] .blitz-grade-badge {
+body[data-insane] .blitz-grade-badge,
+body:has(.match-detail-page[data-insane]) .blitz-grade-badge {
   border-color: color-mix(in srgb, var(--mode-a, #f9d483) 42%, transparent);
   background: linear-gradient(135deg, color-mix(in srgb, var(--mode-a, #f9d483) 20%, transparent), color-mix(in srgb, var(--mode-b, #ff9f8d) 16%, transparent));
-  color: #ffe3a6;
+  color: color-mix(in srgb, var(--mode-a, #f9d483) 78%, #fff);
 }
-body[data-insane] .blitz-grade-badge[data-grade="S"] {
+body[data-insane] .blitz-grade-badge[data-grade="S"],
+body:has(.match-detail-page[data-insane]) .blitz-grade-badge[data-grade="S"] {
   border-color: color-mix(in srgb, #f9d483 62%, transparent);
   color: #fff0c4;
 }
-.blitz-detail-duration {
+.blitz-review .blitz-word-grid { margin-top: 2px; }
+.blitz-review-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.blitz-review-round { color: var(--ink-secondary); font-size: 13px; font-weight: 600; }
+.blitz-review-verdict {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  color: var(--ink-secondary);
-  font-size: 13px;
+  color: var(--muted);
+  font-size: 12px;
   font-weight: 600;
-  font-variant-numeric: tabular-nums;
 }
-.blitz-detail-duration .icon { width: 14px; height: 14px; flex: none; }
-.profile-match-mode[data-mode="blitz"] { color: #8c4d00; }
-.profile-match-mode[data-mode="blitz"] .profile-match-icon { color: #c77200; }
+.blitz-review-verdict.is-hit { color: color-mix(in srgb, var(--mode-a, #f9d483) 72%, var(--ink)); }
+.blitz-review-verdict .icon { width: 13px; height: 13px; flex: none; }
+
+/* 档案条：评级小胶囊跟在玩法字标后面。 */
+.profile-match--insane .blitz-grade-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--mode-a) 44%, transparent);
+  background: color-mix(in srgb, var(--mode-a) 16%, transparent);
+  color: var(--mode-a);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+}
+.profile-match--insane .blitz-grade-chip[data-grade="D"] {
+  border-color: color-mix(in srgb, #ff7f6d 42%, transparent);
+  background: color-mix(in srgb, #ff7f6d 14%, transparent);
+  color: #ff9d90;
+}
+
+/* 狂意页演示：与即时竞猜演示同一套容器，只换内容。 */
+.blitz-demo .blitz-demo-panel { display: grid; gap: 10px; min-width: 0; }
+.blitz-demo .blitz-word-value { font-size: 18px; }
+.blitz-demo .game-hint.game-center { margin: 0; text-align: center; }
