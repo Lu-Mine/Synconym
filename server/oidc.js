@@ -159,11 +159,14 @@ export function createOidcController(overrides = {}) {
     const usernameRaw = userinfo.preferred_username ?? userinfo.username ?? claims.preferred_username ?? claims.username;
     const nameRaw = userinfo.name ?? claims.name ?? usernameRaw ?? 'xLumi 用户';
     const svRaw = userinfo.session_version ?? claims.session_version;
+    // 头像以 userinfo 为准，id_token 兜底；空串或非字符串一律当没有照片。
+    const pictureRaw = userinfo.picture ?? claims.picture;
     return {
       sub,
       name: String(nameRaw || 'xLumi 用户'),
       username: typeof usernameRaw === 'string' && usernameRaw ? usernameRaw : null,
       email: typeof (userinfo.email ?? claims.email) === 'string' ? (userinfo.email ?? claims.email) : null,
+      picture: typeof pictureRaw === 'string' && pictureRaw.trim() ? pictureRaw.trim() : null,
       sessionVersion: typeof svRaw === 'number' ? svRaw : 1,
       issuedAt: Date.now()
     };
@@ -222,7 +225,7 @@ export function createOidcController(overrides = {}) {
         enabled,
         issuer,
         authenticated: Boolean(user),
-        user: user ? { sub: user.sub, name: user.name, username: user.username, email: user.email } : null
+        user: user ? { sub: user.sub, name: user.name, username: user.username, email: user.email, picture: user.picture ?? null } : null
       }));
       return true;
     }

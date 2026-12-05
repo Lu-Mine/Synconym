@@ -131,7 +131,10 @@ export function createSynconymServer({
         if (request.method !== 'GET') { response.writeHead(405, { Allow: 'GET' }); response.end(JSON.stringify({ error: '请求方法不支持' })); return; }
         if (error || !host) { response.writeHead(404); response.end(JSON.stringify({ error: error || '没有找到这个房间' })); return; }
         response.writeHead(200);
-        response.end(JSON.stringify({ code, mode: room.mode, passwordEnabled: Boolean(room.passwordEnabled), host: { uid: host.uid, name: host.name, seat: host.seat, connected: host.connected } }));
+        response.end(JSON.stringify({ code, mode: room.mode, passwordEnabled: Boolean(room.passwordEnabled), host: {
+          uid: host.uid, name: host.name, seat: host.seat, connected: host.connected,
+          ...(host.picture ? { picture: host.picture } : {})
+        } }));
         return;
       }
       if (pathname === '/__mock' || pathname.startsWith('/__mock/')) {
@@ -292,6 +295,9 @@ export function createSynconymServer({
             const linkState = db.getLumiLinkState?.(initialLumiSub, connection.uid) || 'none';
             if (lumiAdopted || linkState === 'linked' || (linkState === 'none' && !deviceCandidates)) {
               db.linkLumi?.(initialLumiSub, connection.uid, initialLumiUser);
+              // 头像地址按用户固定、内容可变：每次登录按 userinfo 覆盖一次，
+              // 之后所有端都复用同一个 URL，由浏览器按 Cache-Control 自己取新图。
+              db.setPicture?.(connection.uid, initialLumiUser?.picture ?? null);
             }
           }
           // 沿用的身份要发给本浏览器自己的凭证，之后这个浏览器就不再依赖设备线索。

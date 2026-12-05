@@ -77,6 +77,7 @@ export function createDatabase(filename = process.env.DB_PATH || resolve('data/s
   db.exec(`
     CREATE TABLE IF NOT EXISTS players (
       uid TEXT PRIMARY KEY, name TEXT NOT NULL,
+      picture TEXT,
       created_at INTEGER NOT NULL, last_seen INTEGER NOT NULL
     );
     CREATE TABLE IF NOT EXISTS name_history (
@@ -107,6 +108,8 @@ export function createDatabase(filename = process.env.DB_PATH || resolve('data/s
   if (!roundColumns.includes('mode_details_json')) db.exec('ALTER TABLE match_rounds ADD COLUMN mode_details_json TEXT');
   const playerColumns = db.pragma('table_info(players)').map((column) => column.name);
   if (!playerColumns.includes('deleted_at')) db.exec('ALTER TABLE players ADD COLUMN deleted_at INTEGER');
+  // 头像地址来自 xLumi ID，属于可选资料：老库补列，没有照片的身份保持 NULL。
+  if (!playerColumns.includes('picture')) db.exec('ALTER TABLE players ADD COLUMN picture TEXT');
   db.exec(`
     CREATE TABLE IF NOT EXISTS credentials (
       credential_hash BLOB PRIMARY KEY, uid TEXT NOT NULL,
@@ -167,22 +170,26 @@ export function createDatabase(filename = process.env.DB_PATH || resolve('data/s
     })();
   }
 
-  const getPlayer = db.prepare('SELECT uid, name FROM players WHERE uid = ? AND deleted_at IS NULL');
+  const getPlayer = db.prepare('SELECT uid, name, picture FROM players WHERE uid = ? AND deleted_at IS NULL');
   const createPlayer = db.prepare('INSERT INTO players (uid, name, created_at, last_seen) VALUES (?, ?, ?, ?)');
   const touchPlayer = db.prepare('UPDATE players SET last_seen = ? WHERE uid = ?');
   const updateName = db.prepare('UPDATE players SET name = ?, last_seen = ? WHERE uid = ?');
+  const updatePicture = db.prepare('UPDATE players SET picture = ? WHERE uid = ?');
   const recordName = db.prepare('INSERT INTO name_history (uid, name, changed_at) VALUES (?, ?, ?)');
-  const profileRow = db.prepare('SELECT uid, name, created_at FROM players WHERE uid = ? AND deleted_at IS NULL');
+  const profileRow = db.prepare('SELECT uid, name, picture, created_at FROM players WHERE uid = ? AND deleted_at IS NULL');
   const nameHistoryRows = db.prepare('SELECT name, changed_at FROM name_history WHERE uid = ? AND disabled_at IS NULL ORDER BY changed_at DESC, rowid DESC LIMIT ?');
   // 已注销的身份留着行，但不再算「存在」，避免重复注销同一个人。
   const playerActive = db.prepare('SELECT 1 AS hit FROM players WHERE uid = ? AND deleted_at IS NULL');
   const matchSource = 'FROM matches m JOIN match_players p ON p.match_id = m.id';
   const hiddenSource = 'FROM matches m JOIN match_hidden h ON h.match_id = m.id JOIN match_players p ON p.match_id = m.id';
-  const matchMembers = db.prepare(`SELECT p.uid, p.seat, p.name_at_time AS name, pl.deleted_at AS deleted_at
+  const matchMembers = db.prepare(`SELECT p.uid, p.seat, p.name_at_time AS name, pl.deleted_at AS deleted_at, pl.picture AS picture
     FROM match_players p LEFT JOIN players pl ON pl.uid = p.uid
     WHERE p.match_id = ? ORDER BY p.seat`);
+  // 名字是当时的快照，头像不是：同一张脸在每一局里都显示当前照片，和玩家列表一致。
   const membersOf = (id) => matchMembers.all(id)
-    .map((row) => ({ uid: row.uid, seat: row.seat, name: row.name, ...(row.deleted_at != null ? { deleted: true } : {}) }));
+    .map((row) => ({ uid: row.uid, seat: row.seat, name: row.name,
+      ...(row.deleted_at != null ? { deleted: true } : {}),
+      ...(row.picture ? { picture: row.picture } : {}) }));
 
   const insertMatch = db.prepare(`INSERT INTO matches
     (id, room_code, mode, theme_id, max_rounds, total_rounds, converged_round, outcome, started_at, ended_at)
@@ -256,7 +263,7 @@ export function createDatabase(filename = process.env.DB_PATH || resolve('data/s
   const disableLumiLinkStmt = db.prepare('UPDATE lumi_links SET disabled_at = ? WHERE lumi_sub = ? AND uid = ? AND disabled_at IS NULL');
   const disableLumiLinksFor = db.prepare('UPDATE lumi_links SET disabled_at = ? WHERE uid = ? AND disabled_at IS NULL');
   const lumiLinkRowStmt = db.prepare('SELECT lumi_sub, uid, bound_at, last_seen, disabled_at FROM lumi_links WHERE lumi_sub = ? AND uid = ?');
-  const lumiLinksBySubStmt = db.prepare(`SELECT l.uid, p.name, p.created_at, l.bound_at, l.last_seen,
+  const lumiLinksBySubStmt = db.prepare(`SELECT l.uid, p.name, p.picture, p.created_at, l.bound_at, l.last_seen,
       (SELECT COUNT(*) FROM match_players mp WHERE mp.uid = l.uid
         AND NOT EXISTS (SELECT 1 FROM match_hidden h WHERE h.uid = l.uid AND h.match_id = mp.match_id AND h.disabled_at IS NULL)) AS match_count
     FROM lumi_links l
@@ -284,7 +291,7 @@ export function createDatabase(filename = process.env.DB_PATH || resolve('data/s
   const disableHiddenFor = db.prepare('UPDATE match_hidden SET disabled_at = ? WHERE uid = ? AND disabled_at IS NULL');
 
   // 注销：行都留着，只是把内容清空、把相关数据标记为失效。
-  const markDeleted = db.prepare('UPDATE players SET name = ?, deleted_at = ? WHERE uid = ?');
+  const markDeleted = db.prepare('UPDATE players SET name = ?, deleted_at = ?, picture = NULL WHERE uid = ?');
   const disableNameHistoryFor = db.prepare('UPDATE name_history SET disabled_at = ? WHERE uid = ? AND disabled_at IS NULL');
   const anonymizeParticipant = db.prepare('UPDATE match_players SET name_at_time = ? WHERE uid = ?');
   const roundsForUid = db.prepare(`SELECT r.match_id, r.n, r.words_json, r.marks_json, r.votes_json,
@@ -392,6 +399,7 @@ export function createDatabase(filename = process.env.DB_PATH || resolve('data/s
       return lumiLinksBySubStmt.all(sub).map((row) => ({
         uid: row.uid,
         name: row.name,
+        ...(row.picture ? { picture: row.picture } : {}),
         createdAt: row.created_at,
         boundAt: row.bound_at,
         lastSeen: row.last_seen,
@@ -426,7 +434,7 @@ export function createDatabase(filename = process.env.DB_PATH || resolve('data/s
     eraseIdentity,
     getProfile(uid) {
       const row = profileRow.get(uid);
-      return row ? { uid: row.uid, name: row.name, createdAt: row.created_at } : undefined;
+      return row ? { uid: row.uid, name: row.name, picture: row.picture ?? null, createdAt: row.created_at } : undefined;
     },
     getNameHistory: (uid, limit = 20) => nameHistoryRows.all(uid, limit)
       .map((row) => ({ name: row.name, changedAt: row.changed_at })),
@@ -488,6 +496,8 @@ export function createDatabase(filename = process.env.DB_PATH || resolve('data/s
       return { uid, name };
     },
     touch(uid, now = Date.now()) { touchPlayer.run(now, uid); },
+    // 头像只存地址：xLumi ID 的地址按用户固定、内容可变，浏览器自己按缓存头取新图。
+    setPicture(uid, picture) { updatePicture.run(picture || null, uid); },
     rename: db.transaction((uid, name, now = Date.now()) => {
       updateName.run(name, now, uid);
       recordName.run(uid, name, now);

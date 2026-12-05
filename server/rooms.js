@@ -188,6 +188,7 @@ export class RoomManager {
       order: lv.order,
       index: Math.max(0, lv.index), totalRounds: lv.totalRounds,
       describerUid, describerName: describer?.name ?? null,
+      describerPicture: describer?.picture ?? null,
       streamText: lv.stream.text, streamRev: lv.stream.rev,
       secret: revealed || uid === describerUid ? lv.secret : null,
       secretLength: lv.secret ? [...lv.secret].length : 0,
@@ -197,7 +198,7 @@ export class RoomManager {
       // 每条都带上本轮得分，列表直接显示各自加了几分，不必在客户端重算规则。
       guessed: lv.guessed.map((item) => ({ ...item, points: lv.roundPoints[item.uid] ?? 0 })),
       // 猜中列表为每位竞猜者留一行空态，未猜中的人排在已猜中的人之后。
-      guessers: guessers.map((player) => ({ uid: player.uid, name: player.name })),
+      guessers: guessers.map((player) => ({ uid: player.uid, name: player.name, ...(player.picture ? { picture: player.picture } : {}) })),
       guesserCount,
       scores: lv.scores,
       roundPoints: revealed ? lv.roundPoints : null,
@@ -209,7 +210,7 @@ export class RoomManager {
     if (connection.ws?.readyState !== 1) return;
     const user = this.db.getPlayer(connection.uid);
     connection.ws.send(JSON.stringify({
-      type: 'state', uid: connection.uid, user: { uid: user.uid, name: user.name },
+      type: 'state', uid: connection.uid, user: { uid: user.uid, name: user.name, ...(user.picture ? { picture: user.picture } : {}) },
       publicUrl: this.publicUrl?.replace(/\/$/, '') || undefined,
       lumi: {
         enabled: this.lumiEnabled,
@@ -228,8 +229,8 @@ export class RoomManager {
         phase: room.phase, round: room.round, phaseDeadline: room.phaseDeadline,
         prepareGraceDeadline: room.prepareGraceDeadline ?? null,
         hostUid: room.hostUid, idleDeadline: room.lastActiveAt + ROOM_IDLE_MS,
-        players: room.players.map(({ uid, name, seat, connected, ready, draft, submittedWord, vote, breakVote, disconnectedAt }) =>
-          ({ uid, name, seat, connected, ready, connectionState: connected ? 'connected' : 'disconnected',
+        players: room.players.map(({ uid, name, picture, seat, connected, ready, draft, submittedWord, vote, breakVote, disconnectedAt }) =>
+          ({ uid, name, ...(picture ? { picture } : {}), seat, connected, ready, connectionState: connected ? 'connected' : 'disconnected',
             disconnectedAt: connected ? null : disconnectedAt ?? null,
             reconnectDeadline: connected ? null : ['result', 'rematch'].includes(room.phase)
               ? room.rematchDeadline : disconnectedAt == null ? null : disconnectedAt + 90000,
@@ -259,7 +260,7 @@ export class RoomManager {
     const [latest] = this.db.listMatchesFor(uid, { limit: 1 });
     const opponent = latest?.players?.find((player) => player.uid !== uid);
     return {
-      uid, name: user.name,
+      uid, name: user.name, picture: user.picture ?? null,
       lastSeen: this.db.getProfile(uid)?.createdAt ?? null,
       lastRoomCode: recent?.code ?? latest?.roomCode ?? null,
       lastOpponentName: opponent?.name ?? null
@@ -311,6 +312,7 @@ export class RoomManager {
     if (!connection.lumiSub) throw new Error('请先登录 xLumi ID');
     if (connection.roomCode) throw new Error('请先退出房间再管理账号关联');
     this.db.linkLumi?.(connection.lumiSub, connection.uid, connection.lumiUser || {});
+    this.db.setPicture?.(connection.uid, connection.lumiUser?.picture ?? null);
     this.sendProfile(connection, 1);
     this.sendTo(connection, { type: 'toast', message: '已关联到 xLumi ID' });
   }
@@ -436,9 +438,16 @@ export class RoomManager {
           if (entry?.uid === uid) {
             entry.name = DELETED_NAME;
             entry.deleted = true;
+            // 注销后头像也跟着消失：房间里留着的席位不该继续指向那张照片。
+            delete entry.picture;
             touched = true;
           }
         }
+      }
+      for (const player of room.players) {
+        if (player.uid !== uid || !player.picture) continue;
+        player.picture = null;
+        touched = true;
       }
       if (touched || room.history?.length || room.currentRecord) {
         for (const record of room.history || []) anonymizeRecord(record);
@@ -486,7 +495,7 @@ export class RoomManager {
           totalRounds: match.totalRounds, convergedRound: match.convergedRound,
           themeName, startedAt: match.startedAt,
           players: match.players.filter((player) => player.uid !== uid)
-            .map((player) => ({ name: player.name, ...(player.deleted ? { deleted: true } : {}) })),
+            .map((player) => ({ name: player.name, ...(player.picture ? { picture: player.picture } : {}), ...(player.deleted ? { deleted: true } : {}) })),
           ...(hits ? { hits } : {})
         };
       });
@@ -573,7 +582,7 @@ export class RoomManager {
       themeName: match.mode === 'theme' ? THEMES.find((theme) => theme.id === match.themeId)?.name ?? null : null,
       startedAt: match.startedAt,
       players: match.players.filter((player) => player.uid !== connection.uid)
-        .map((player) => ({ name: player.name, ...(player.deleted ? { deleted: true } : {}) }))
+        .map((player) => ({ name: player.name, ...(player.picture ? { picture: player.picture } : {}), ...(player.deleted ? { deleted: true } : {}) }))
     }));
     this.sendTo(connection, {
       type: 'removedMatches',
@@ -613,6 +622,8 @@ export class RoomManager {
     this.claimRoom(connection, code);
     const room = this.rooms.get(code);
     const player = this.playerFor(room, connection.uid);
+    // 席位留着的时候人可能已经在 id.xlumi.cn 换过照片，回来时按库里的地址刷新一次。
+    player.picture = this.db.getPlayer(connection.uid)?.picture ?? null;
     const returning = !player.connected;
     onRestore();
     connection.roomCode = code;
@@ -860,7 +871,7 @@ export class RoomManager {
     if (restart) {
       room.matchId = randomUUID();
       room.startedAt = Date.now();
-      room.matchPlayers = room.players.map(({ uid, name, seat }) => ({ uid, name, seat }));
+      room.matchPlayers = room.players.map(({ uid, name, picture, seat }) => ({ uid, name, seat, ...(picture ? { picture } : {}) }));
       this.selectTheme(room);
       if (room.mode === 'livonym') this.startLivonym(room);
       this.setPhase(room, 'countdown', 5);
@@ -1068,6 +1079,7 @@ export class RoomManager {
     this.broadcastLivonymDanmu(room, {
       uid: player.uid,
       name: player.name,
+      ...(player.picture ? { picture: player.picture } : {}),
       text,
       timestamp: now
     });
@@ -1087,6 +1099,7 @@ export class RoomManager {
         this.broadcastLivonymDanmu(room, {
           uid: player.uid,
           name: player.name,
+          ...(player.picture ? { picture: player.picture } : {}),
           text: danmuText,
           timestamp: Date.now()
         });
@@ -1102,7 +1115,7 @@ export class RoomManager {
     }
     const order = lv.guessed.length + 1;
     const atMs = Math.max(0, Date.now() - lv.roundStartAt);
-    lv.guessed.push({ uid: player.uid, name: player.name, order, atMs });
+    lv.guessed.push({ uid: player.uid, name: player.name, ...(player.picture ? { picture: player.picture } : {}), order, atMs });
     const guesserCount = this.effectiveLivonymGuesserCount(room);
     lv.roundGuesserCount = guesserCount;
     const totalPlayers = guesserCount + 1;
@@ -1184,7 +1197,8 @@ export class RoomManager {
     const uniqueName = room.players.some((player) => player.name === name)
       ? createName(room.players.map((player) => player.name)) : name;
     room.players.push({
-      uid: connection.uid, name: uniqueName, seat, connected: true, ready: false,
+      uid: connection.uid, name: uniqueName, picture: this.db.getPlayer(connection.uid)?.picture ?? null,
+      seat, connected: true, ready: false,
       draft: '', joinedAt: Date.now()
     });
     connection.roomCode = room.code;
@@ -1412,7 +1426,7 @@ export class RoomManager {
         }
         current.matchId = randomUUID();
         current.startedAt = Date.now();
-        current.matchPlayers = current.players.map(({ uid, name, seat }) => ({ uid, name, seat }));
+        current.matchPlayers = current.players.map(({ uid, name, picture, seat }) => ({ uid, name, seat, ...(picture ? { picture } : {}) }));
         this.selectTheme(current);
         if (current.mode === 'livonym') this.startLivonym(current);
         this.setPhase(current, 'countdown', 5);
@@ -1526,6 +1540,7 @@ export function createMemoryDb() {
   };
   const membersOf = (match) => (match.players || []).map((player) => ({
     uid: player.uid, seat: player.seat, name: player.name,
+    ...(players.get(player.uid)?.picture ? { picture: players.get(player.uid).picture } : {}),
     ...(players.get(player.uid)?.deletedAt ? { deleted: true } : {})
   }));
   // 与 SQL 同一语义：任一维度命中即算找到
@@ -1552,15 +1567,19 @@ export function createMemoryDb() {
     getPlayer: (uid) => alive(uid),
     getProfile: (uid) => {
       const player = alive(uid);
-      return player ? { uid: player.uid, name: player.name, createdAt: player.createdAt } : undefined;
+      return player ? { uid: player.uid, name: player.name, picture: player.picture ?? null, createdAt: player.createdAt } : undefined;
     },
     createPlayer(uid, name) {
-      const player = { uid, name, createdAt: Date.now() };
+      const player = { uid, name, picture: null, createdAt: Date.now() };
       players.set(uid, player);
       nameHistory.set(uid, [{ name, changedAt: player.createdAt }]);
       return { uid, name };
     },
     touch() {},
+    setPicture(uid, picture) {
+      const player = players.get(uid);
+      if (player) player.picture = picture || null;
+    },
     rename(uid, name) {
       players.get(uid).name = name;
       if (!nameHistory.has(uid)) nameHistory.set(uid, []);
@@ -1623,6 +1642,7 @@ export function createMemoryDb() {
           return {
             uid: link.uid,
             name: p.name,
+            ...(p.picture ? { picture: p.picture } : {}),
             createdAt: p.createdAt,
             boundAt: link.boundAt,
             lastSeen: link.lastSeen,
@@ -1720,6 +1740,7 @@ export function createMemoryDb() {
       if (!player) return false;
       player.deletedAt = now;
       player.name = DELETED_NAME;
+      player.picture = null;
       disabled.nameHistory.add(uid);
       for (const [key, owner] of credentials) if (owner === uid) disabled.credentials.add(key);
       for (const [key, link] of links) if (link.uid === uid) disabled.links.add(key);
