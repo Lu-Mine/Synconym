@@ -119,6 +119,10 @@ test('读取中显示占位，首页名字区只在首页可点进档案', () =>
   const inRoom = shellMarkup(true, { uid: 'A7K2M9QX', name: '甲' });
   assert.ok(!inRoom.includes('open-profile'));
   assert.match(inRoom, /header-user-name[^>]*>甲</);
+  // 登录过 xLumi ID 就把照片带到顶栏头像上；没照片时不带这个属性。
+  assert.doesNotMatch(home, /data-avatar-picture/);
+  assert.match(shellMarkup(false, { uid: 'A7K2M9QX', name: '甲', picture: 'https://id.xlumi.cn/api/avatars/u_0123456789abcdef' }),
+    /class="avatar header-avatar" data-avatar-name="甲" data-avatar-tone="[0-3]" data-avatar-picture="https:\/\/id\.xlumi\.cn\/api\/avatars\/u_0123456789abcdef"/);
 });
 test('档案加载态与内容态共用顶部间距', () => {
   const css = readFileSync(new URL('../../public/styles.css', import.meta.url), 'utf8');

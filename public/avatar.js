@@ -55,9 +55,22 @@ export function hydrateAvatars(root = document) {
   for (const avatar of root.querySelectorAll('img.avatar[data-avatar-name]')) {
     const name = avatar.dataset.avatarName || '';
     const deleted = avatar.dataset.avatarDeleted === 'true';
-    const key = `${deleted ? '/' : ''}${name}`;
+    // 照片地址带上缓存 key：换照片时 renderedName 不能挡住重新赋值。
+    const picture = avatar.dataset.avatarPicture || '';
+    const key = `${deleted ? '/' : ''}${name}|${picture}`;
     if (avatar.dataset.renderedName === key) continue;
-    avatar.src = avatarImageUrl(name, deleted);
     avatar.dataset.renderedName = key;
+    if (picture) {
+      // 地址不变、内容会变，浏览器按响应头自己取新图；这里只负责指过去。
+      // 取不到图（404/过期）就退回字母，不留破图。
+      avatar.onerror = () => {
+        avatar.onerror = null;
+        avatar.src = avatarImageUrl(name, deleted);
+      };
+      avatar.src = picture;
+    } else {
+      avatar.onerror = null;
+      avatar.src = avatarImageUrl(name, deleted);
+    }
   }
 }

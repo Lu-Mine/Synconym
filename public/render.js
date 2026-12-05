@@ -28,9 +28,12 @@ export function avatarDetails(name) {
   return { initial, tone: hash >>> 0 & 3 };
 }
 
-export function avatarMarkup(name, className = '', { deleted = false } = {}) {
+// 有真实照片就把地址带在 data-avatar-picture 上，交给 avatar.js 填 src；
+// 没有照片的身份仍然是 canvas 画的字母，两者共用同一个 .avatar 尺寸与圆角。
+export function avatarMarkup(name, className = '', { deleted = false, picture = '' } = {}) {
   const { tone } = avatarDetails(name);
-  return `<img class="avatar ${className}" data-avatar-name="${escapeHtml(name)}" data-avatar-tone="${tone}"${deleted ? ' data-avatar-deleted="true"' : ''} alt="" aria-hidden="true">`;
+  const photo = !deleted && typeof picture === 'string' && picture ? ` data-avatar-picture="${escapeHtml(picture)}"` : '';
+  return `<img class="avatar ${className}" data-avatar-name="${escapeHtml(name)}" data-avatar-tone="${tone}"${photo}${deleted ? ' data-avatar-deleted="true"' : ''} alt="" aria-hidden="true">`;
 }
 // 设备确认：只有本人才认得出的上下文，用来替代不可靠的指纹。
 const DEVICE_CLAIM_HINTS = Object.freeze({
@@ -51,7 +54,7 @@ export function deviceClaimItemsMarkup(candidates = []) {
       candidate.lastOpponentName ? `对手「${candidate.lastOpponentName}」` : ''
     ].filter(Boolean).join(' · ');
     return `<li class="device-claim-item">
-        <div class="device-claim-who">${avatarMarkup(candidate.name, 'device-claim-avatar')}<span>${escapeHtml(candidate.name)}</span></div>
+        <div class="device-claim-who">${avatarMarkup(candidate.name, 'device-claim-avatar', { picture: candidate.picture })}<span>${escapeHtml(candidate.name)}</span></div>
         <p class="device-claim-meta">${escapeHtml(context || '还没有对局记录')}</p>
         <button class="button secondary" type="button" data-action="device-claim-yes" data-uid="${escapeHtml(candidate.uid)}"><span>是我</span>${icon('check')}</button>
       </li>`;
@@ -230,7 +233,7 @@ export function startCountdownMarkup(room) {
         const player = room.players?.find(p => p.uid === uid);
         const name = player?.name || uid;
         const arrow = idx < room.livonym.order.length - 1 ? icon('arrow-right', 'countdown-order-arrow') : '';
-        return `<li class="countdown-order-item${idx === 0 ? ' is-active' : ''}"><span class="order-step">${idx + 1}</span>${playerIdentityMarkup(name, { className: 'order-player-identity' })}${arrow}</li>`;
+        return `<li class="countdown-order-item${idx === 0 ? ' is-active' : ''}"><span class="order-step">${idx + 1}</span>${playerIdentityMarkup(name, { className: 'order-player-identity', picture: player?.picture })}${arrow}</li>`;
       }).join('')}</ol></div>`
     : (mode === 'livonym' && totalRounds ? `<p class="start-countdown-rounds">共 ${totalRounds} 棒</p>` : '');
   return `<div class="start-countdown" data-screen="countdown" data-room="${escapeHtml(room?.code || '')}" data-mode="${escapeHtml(mode)}" data-beat="5">
@@ -255,7 +258,7 @@ export function settingsSummaryText(settings) {
 export function shellMarkup(inRoom = false, user = null, renameOpen = false) {
   const name = user?.name || '';
   const uid = user?.uid || '';
-  const identity = `${avatarMarkup(name, 'header-avatar')}<span class="header-user-name" id="header-user-name">${escapeHtml(name)}</span>`;
+  const identity = `${avatarMarkup(name, 'header-avatar', { picture: user?.picture })}<span class="header-user-name" id="header-user-name">${escapeHtml(name)}</span>`;
   // 只在首页让名字与头像整块可点进档案；房间里保持纯展示，避免误触打断对局
   const identityBlock = !inRoom
     ? `<button class="header-profile-trigger" type="button" data-action="open-profile" aria-label="查看我的档案" title="查看我的档案">${identity}</button>`
@@ -709,7 +712,7 @@ export function profileMatchMarkup(match, query = {}, options = {}) {
       : `打满 ${match.totalRounds} 轮未相遇`;
   // 服务端只下发同局的其他人；已注销的人显示为「注销用户」，头像同时变灰。
   const others = (match.players || []).map((player) => (typeof player === 'string'
-    ? { name: player, deleted: false } : { name: player.name, deleted: Boolean(player.deleted) }));
+    ? { name: player, deleted: false, picture: '' } : { name: player.name, deleted: Boolean(player.deleted), picture: player.picture || '' }));
   // hits 来自服务端：一条记录可能在多个维度上被搜到，命中的那几处分别高亮
   const hits = match.hits || {};
   const hitNames = new Map((hits.names || []).map((hit) => [hit.name, hit.whole]));
@@ -717,7 +720,7 @@ export function profileMatchMarkup(match, query = {}, options = {}) {
     ? highlightMatch(player.name, hitNames.get(player.name) ? '' : query.value)
     : escapeHtml(player.name))).join('、');
   const avatars = others.slice(0, 3)
-    .map((player) => avatarMarkup(player.name, 'profile-match-avatar', { deleted: player.deleted })).join('');
+    .map((player) => avatarMarkup(player.name, 'profile-match-avatar', { deleted: player.deleted, picture: player.picture })).join('');
   const rest = others.length > 3 ? `<span class="profile-match-avatar-rest">+${others.length - 3}</span>` : '';
   const startedAt = Number.isFinite(match.startedAt) ? new Date(match.startedAt).toISOString() : '';
   const date = relativeDate(match.startedAt);
@@ -812,7 +815,7 @@ export function profileMarkup(state) {
                   <p class="profile-lumi-others-label">名下其他 UID</p>
                   <ul class="profile-lumi-list">
                     ${lumiOtherIdentities.map((item) => `<li class="profile-lumi-item">
-                      ${avatarMarkup(item.name, 'profile-lumi-avatar')}
+                      ${avatarMarkup(item.name, 'profile-lumi-avatar', { picture: item.picture })}
                       <div class="profile-lumi-item-meta">
                         <strong>${escapeHtml(item.name)}</strong>
                         <span>UID：${escapeHtml(item.uid)} · ${Number(item.matchCount || 0)} 局</span>
@@ -835,7 +838,7 @@ export function profileMarkup(state) {
     : '';
   return `<div class="page profile-page" data-screen="profile">
     <section class="surface-block profile-identity">
-      ${avatarMarkup(user.name, 'profile-avatar')}
+      ${avatarMarkup(user.name, 'profile-avatar', { picture: user.picture })}
       <div class="profile-identity-text">
         <h1 class="profile-name">${escapeHtml(user.name)}</h1>
         <p class="profile-uid">UID：${escapeHtml(user.uid)}<button class="icon-button profile-uid-copy" type="button" data-action="copy-uid" aria-label="复制 UID" title="复制 UID">${icon('copy')}</button></p>
@@ -871,8 +874,8 @@ export function playerItemMarkup(player, room, uid, index) {
     ? (Number.isInteger(index) ? index : (Array.isArray(room?.players) ? room.players.findIndex((item) => item.uid === player.uid) : -1))
     : -1;
   const avatar = orderIndex >= 0
-    ? `<span class="player-avatar-wrap">${avatarMarkup(player.name)}<span class="player-order-badge" aria-label="第 ${orderIndex + 1} 棒出题" title="第 ${orderIndex + 1} 棒出题">${orderIndex + 1}</span></span>`
-    : avatarMarkup(player.name);
+    ? `<span class="player-avatar-wrap">${avatarMarkup(player.name, '', { picture: player.picture })}<span class="player-order-badge" aria-label="第 ${orderIndex + 1} 棒出题" title="第 ${orderIndex + 1} 棒出题">${orderIndex + 1}</span></span>`
+    : avatarMarkup(player.name, '', { picture: player.picture });
   return `<li class="player status-${statusKey} ${isHost ? 'is-host' : ''} ${isReady ? 'is-ready' : ''} ${isMe ? 'is-me' : ''} ${canTransfer ? 'is-transferable' : ''}" data-uid="${escapeHtml(player.uid)}"${canTransfer
     ? ` data-action="transfer-host" tabindex="0" role="button" title="点击把房主转给 ${escapeHtml(player.name)}"`
     : ''} style="--player:var(--player-${player.seat})">
@@ -1012,7 +1015,7 @@ export function thoughtPathMarkup(room, compactRounds = false) {
     rounds.push({ n: room.round, words: room.words, marks: room.marks || {} });
   }
   if (!rounds.length) return '<p class="path-empty">还没有揭晓的词，完成第一轮后就能看到思考路径。</p>';
-  const headings = players.map((player) => `<div class="path-player-heading">${avatarMarkup(player.name || '玩家', 'path-avatar')}<span class="path-name">${escapeHtml(player.name || '玩家')}</span></div>`).join('');
+  const headings = players.map((player) => `<div class="path-player-heading">${avatarMarkup(player.name || '玩家', 'path-avatar', { picture: player.picture })}<span class="path-name">${escapeHtml(player.name || '玩家')}</span></div>`).join('');
   return `<div class="path-table" style="--path-players:${Math.max(players.length, 1)}"><div class="path-table-header"><span class="path-round-label">轮次</span>${headings}</div><ol class="path-rounds">${rounds.map((round, index) => {
     const answers = players.map((player) => {
       const mark = round.marks?.[player.uid];
@@ -1096,11 +1099,11 @@ function wordCardMarkup(player, value, duplicate = false) {
   // 已注销玩家的词会被剥离，这里留一条斜杠占位，不显示任何原文。
   const hidden = value === undefined || value === null;
   const shown = hidden ? '/' : String(value);
-  return `<li class="word-card previous-word-card" style="--player:var(--player-${seat});--card-color:var(--card-player-${seat})"><div class="previous-word-player">${avatarMarkup(player.name || '玩家', 'previous-word-avatar', { deleted: Boolean(player.deleted) })}<span>${escapeHtml(player.name || '玩家')}</span></div><strong class="${duplicate ? 'word-duplicate' : ''}${hidden ? ' word-erased' : ''}">${escapeHtml(shown)}</strong></li>`;
+  return `<li class="word-card previous-word-card" style="--player:var(--player-${seat});--card-color:var(--card-player-${seat})"><div class="previous-word-player">${avatarMarkup(player.name || '玩家', 'previous-word-avatar', { deleted: Boolean(player.deleted), picture: player.picture })}<span>${escapeHtml(player.name || '玩家')}</span></div><strong class="${duplicate ? 'word-duplicate' : ''}${hidden ? ' word-erased' : ''}">${escapeHtml(shown)}</strong></li>`;
 }
 
 function gameStatusItemMarkup(player, statusKey, status, mine) {
-  return `<li class="game-status status-${statusKey}"><span class="game-status-name">${avatarMarkup(player.name || '玩家', 'game-status-avatar')}<span>${escapeHtml(player.name || '玩家')}${mine ? '（你）' : ''}</span></span><span class="ready-state">${icon({ waiting: 'clock', active: 'pen-line', done: 'check', away: 'log-out' }[statusKey], 'game-status-icon')}<span>${status}</span></span></li>`;
+  return `<li class="game-status status-${statusKey}"><span class="game-status-name">${avatarMarkup(player.name || '玩家', 'game-status-avatar', { picture: player.picture })}<span>${escapeHtml(player.name || '玩家')}${mine ? '（你）' : ''}</span></span><span class="ready-state">${icon({ waiting: 'clock', active: 'pen-line', done: 'check', away: 'log-out' }[statusKey], 'game-status-icon')}<span>${status}</span></span></li>`;
 }
 
 const RESULT_LINES = {
@@ -1218,7 +1221,7 @@ function voteRecordsMarkup(history, players) {
     const labels = isBreak ? { yes: '玩崩了', no: '下一轮', timeout: '超时', unknown: '拒绝 / 超时', absent: '未参与' }
       : { yes: '同意', no: '拒绝', timeout: '超时', unknown: '拒绝 / 超时', absent: '未参与' };
     const symbol = { yes: 'check', no: 'x', timeout: 'clock', unknown: 'circle-help', absent: 'circle-help' }[key];
-    return `<li><span class="result-vote-player">${avatarMarkup(player.name || player.uid, 'result-vote-avatar')}<span>${escapeHtml(player.name || player.uid)}</span></span><strong class="result-vote-choice is-${key}">${icon(symbol)}<span>${labels[key]}</span></strong></li>`;
+    return `<li><span class="result-vote-player">${avatarMarkup(player.name || player.uid, 'result-vote-avatar', { picture: player.picture })}<span>${escapeHtml(player.name || player.uid)}</span></span><strong class="result-vote-choice is-${key}">${icon(symbol)}<span>${labels[key]}</span></strong></li>`;
   };
   const entry = (round, isBreak = false) => {
     const data = isBreak ? round.breakVote : round;
@@ -1257,7 +1260,8 @@ export function rematchMarkup(state) {
     const statusKey = left || away ? 'away' : choice ? 'done' : 'waiting';
     const status = left ? '已离开' : away ? `连接中断${choice ? ` · 已选${label}` : ''}` : choice ? `已选${label}` : label;
     const name = player?.name || snapshot.name || snapshot.uid;
-    return `<li class="game-status status-${statusKey}"><span class="game-status-name">${avatarMarkup(name, 'game-status-avatar')}<span>${escapeHtml(name)}</span>${snapshot.uid === uid ? '<span class="badge me-label">你</span>' : ''}</span><span class="ready-state">${icon({ waiting: 'clock', done: 'check', away: 'log-out' }[statusKey], 'game-status-icon')}<span>${escapeHtml(status)}</span></span></li>`;
+    const picture = player?.picture || snapshot.picture || '';
+    return `<li class="game-status status-${statusKey}"><span class="game-status-name">${avatarMarkup(name, 'game-status-avatar', { picture })}<span>${escapeHtml(name)}</span>${snapshot.uid === uid ? '<span class="badge me-label">你</span>' : ''}</span><span class="ready-state">${icon({ waiting: 'clock', done: 'check', away: 'log-out' }[statusKey], 'game-status-icon')}<span>${escapeHtml(status)}</span></span></li>`;
   }).join('');
   return `<section class="surface-block result-rematch" aria-label="下一步"><div class="section-heading"><h2>${icon('rotate-ccw')}<span>下一步</span></h2>${voting ? '<span class="rematch-clock" role="timer" aria-live="off">'+icon('clock')+'<span id="countdown">40 秒</span></span>' : ''}</div>
     <p class="rematch-description">全员重赛，按当前配置直接开下一局；想调整配置就回房间。</p>
@@ -1367,7 +1371,7 @@ export function matchDetailMarkup(detail, query = {}, uid = '') {
     : `<h1>${escapeHtml(outcome)}</h1>${matchFactsMarkup(match)}`;
   const playerRows = match.players.map((player) => (player.deleted
     ? `<li>${avatarMarkup(player.name, '', { deleted: true })}<div><strong>${escapeHtml(player.name)}</strong><span>已注销</span></div></li>`
-    : `<li>${avatarMarkup(player.name)}<div><strong>${escapeHtml(player.name)}</strong><span>UID：${escapeHtml(player.uid)}</span></div></li>`)).join('');
+    : `<li>${avatarMarkup(player.name, '', { picture: player.picture })}<div><strong>${escapeHtml(player.name)}</strong><span>UID：${escapeHtml(player.uid)}</span></div></li>`)).join('');
   return `<div class="page match-detail-page${livonym ? ' match-detail-page--livonym' : ''}" data-screen="match-detail" data-mode="${escapeHtml(modeKey)}">${back}
     ${headingMarkup('header', `match-detail-heading${livonym ? ' match-detail-heading--livonym' : ''}`, headingCopy, '')}
     <div class="match-detail-main">
@@ -1420,9 +1424,9 @@ export function livonymGainAttrs(points, roundMax) {
 
 // 玩家身份块：头像 + 名字 + 大厅同款标签。122 的猜中列表、123 的排行与逐棒回顾共用一份。
 // 头像尺寸跟着名字的字号走（1em），换到结算页或历史详情时不会忽然变成另一种比例。
-export function playerIdentityMarkup(name, { className = '', role = '', mine = false } = {}) {
+export function playerIdentityMarkup(name, { className = '', role = '', mine = false, picture = '' } = {}) {
   const tags = `${mine ? '<span class="badge me-label">你</span>' : ''}${role ? `<span class="badge me-label">${escapeHtml(role)}</span>` : ''}`;
-  return `<span class="player-identity${className ? ` ${className}` : ''}">${avatarMarkup(name || '玩家', 'player-identity-avatar')}<span class="player-identity-name">${escapeHtml(name || '玩家')}</span>${tags}</span>`;
+  return `<span class="player-identity${className ? ` ${className}` : ''}">${avatarMarkup(name || '玩家', 'player-identity-avatar', { picture })}<span class="player-identity-name">${escapeHtml(name || '玩家')}</span>${tags}</span>`;
 }
 
 // 已猜中的按名次排在前，未猜中的按座位顺序留空态。
@@ -1437,10 +1441,10 @@ export function livonymGuessedRowsMarkup(livonym, uid, spectatingUid = null, pla
       : [];
   const pending = guesserList.filter((player) => !taken.has(player.uid));
   const roundMax = livonymRoundMax(livonym.guesserCount || guesserList.length || (guessed.length + pending.length));
-  const row = ({ playerUid, name, order, atMs, points }) => `<li class="livonym-guessed-item${order ? ` is-guessed${livonymMedalClass(order)}` : ' is-pending'}${spectatingUid === playerUid ? ' is-spectated' : ''}" data-uid="${escapeHtml(playerUid)}"><span class="livonym-guessed-rank">${order ? escapeHtml(order) : '–'}</span>${playerIdentityMarkup(name || playerUid, { className: 'livonym-guessed-name', mine: playerUid === uid })}<span class="livonym-guessed-time">${order ? `${(Math.max(0, atMs) / 1000).toFixed(1)}s` : '–'}</span><span class="livonym-gain" ${livonymGainAttrs(order ? points : 0, roundMax)}>+${order ? points || 0 : 0}</span></li>`;
+  const row = ({ playerUid, name, picture, order, atMs, points }) => `<li class="livonym-guessed-item${order ? ` is-guessed${livonymMedalClass(order)}` : ' is-pending'}${spectatingUid === playerUid ? ' is-spectated' : ''}" data-uid="${escapeHtml(playerUid)}"><span class="livonym-guessed-rank">${order ? escapeHtml(order) : '–'}</span>${playerIdentityMarkup(name || playerUid, { className: 'livonym-guessed-name', mine: playerUid === uid, picture })}<span class="livonym-guessed-time">${order ? `${(Math.max(0, atMs) / 1000).toFixed(1)}s` : '–'}</span><span class="livonym-gain" ${livonymGainAttrs(order ? points : 0, roundMax)}>+${order ? points || 0 : 0}</span></li>`;
   return [
-    ...guessed.map((item) => row({ playerUid: item.uid, name: item.name, order: item.order, atMs: item.atMs, points: item.points })),
-    ...pending.map((player) => row({ playerUid: player.uid, name: player.name, order: 0, atMs: 0, points: 0 }))
+    ...guessed.map((item) => row({ playerUid: item.uid, name: item.name, picture: item.picture, order: item.order, atMs: item.atMs, points: item.points })),
+    ...pending.map((player) => row({ playerUid: player.uid, name: player.name, picture: player.picture, order: 0, atMs: 0, points: 0 }))
   ].join('');
 }
 
@@ -1544,7 +1548,7 @@ function livonymGuesserPanel(livonym, ui, room = null, uid = null) {
   }
 
   return `<section class="surface-block livonym-stream-block">
-    <div class="section-heading"><h2>${icon('pen-line')}<span class="livonym-stream-author">${playerIdentityMarkup(livonym.describerName || '出题人', { className: 'livonym-stream-author-name' })}<span class="livonym-stream-suffix">的描述</span></span></h2></div>
+    <div class="section-heading"><h2>${icon('pen-line')}<span class="livonym-stream-author">${playerIdentityMarkup(livonym.describerName || '出题人', { className: 'livonym-stream-author-name', picture: livonym.describerPicture })}<span class="livonym-stream-suffix">的描述</span></span></h2></div>
     <p id="livonym-stream" class="livonym-stream" role="status" aria-live="polite"><span class="livonym-stream-body"><span id="livonym-stream-text">${escapeHtml(text)}</span><i class="livonym-caret" aria-hidden="true"></i></span></p>
   </section>
   <form id="guess-form" class="surface-block game-form guess-form${formState}"${cooldownStyle}>
@@ -1604,7 +1608,7 @@ function livonymWrongPopoverMarkup(details, playerUid, playerName, popoverId, wr
 
 // 一棒的结算行：名次 | 身份（头像 + 名字 + 大厅同款标签）| 用时 | 总分（右上角挂本轮加分）。
 // 122 的实时面板与逐棒回顾共用同一套行；prevRankOf 只有实时面板传，结算动画据此把每一行从旧名次滑到新名次；仅对有猜错词的玩家开放点击查看并换色提示。
-function livonymScoreRowsMarkup({ ids, totals, details, uid, nameOf, prevRankOf, roundKey = '' }) {
+function livonymScoreRowsMarkup({ ids, totals, details, uid, nameOf, pictureOf = () => '', prevRankOf, roundKey = '' }) {
   const points = details.points || {};
   const roundMax = livonymRoundMax(details.guesserCount);
   return ids
@@ -1618,7 +1622,8 @@ function livonymScoreRowsMarkup({ ids, totals, details, uid, nameOf, prevRankOf,
       const identity = playerIdentityMarkup(playerName, {
         className: `livonym-score-name${showPopover ? ' has-wrong' : ''}`,
         role: isDescriber ? '出题' : '',
-        mine: row.id === uid
+        mine: row.id === uid,
+        picture: pictureOf(row.id)
       });
       const popoverId = `lv-wrong-${roundKey || '0'}-${row.id}`;
       const trigger = showPopover
@@ -1667,13 +1672,14 @@ function livonymScorePanel(room, uid) {
   const ids = (livonym.order || []).filter((id) => players.some((player) => player.uid === id));
   const effectiveIds = ids.length ? ids : (players.length ? players.map((player) => player.uid) : Object.keys(scores));
   const nameOf = (id) => players.find((player) => player.uid === id)?.name || id;
+  const pictureOf = (id) => players.find((player) => player.uid === id)?.picture || '';
   // 上一轮名次：总分减掉本轮得分后重排，列表据此播位移动画。
   const prevRankOf = new Map(effectiveIds
     .map((id) => ({ id, total: (scores[id] || 0) - (points[id] || 0) }))
     .sort((a, b) => b.total - a.total || String(nameOf(a.id)).localeCompare(String(nameOf(b.id))))
     .map((row, index) => [row.id, index + 1]));
   const roundKey = String(room.round || room.history?.length || '0');
-  const rows = livonymScoreRowsMarkup({ ids: effectiveIds, totals: scores, details, uid, nameOf, prevRankOf, roundKey });
+  const rows = livonymScoreRowsMarkup({ ids: effectiveIds, totals: scores, details, uid, nameOf, pictureOf, prevRankOf, roundKey });
   return `<section class="surface-block livonym-score-block">
     ${livonymScoreCardMarkup({ details, rows, live: true })}
   </section>`;
@@ -1700,7 +1706,7 @@ export function livonymMarkup(state, ui = {}) {
     : phase === 'lvPlay' ? (isDescriber ? '把秘密词描述给他们' : '这是谁的秘密词？')
       : '本轮结算';
   const titleMarkup = phase === 'lvIntro' && !isDescriber
-    ? `<h1 class="livonym-preparing-title">${playerIdentityMarkup(describerName, { className: 'livonym-preparing-author' })}<span>正在准备</span></h1>`
+    ? `<h1 class="livonym-preparing-title">${playerIdentityMarkup(describerName, { className: 'livonym-preparing-author', picture: livonym.describerPicture })}<span>正在准备</span></h1>`
     : `<h1>${escapeHtml(title)}</h1>`;
   const copy = phase === 'lvIntro' ? (isDescriber ? '看完秘密词，倒计时结束后开始打字。' : '秘密词只发给本轮出题人，描述会实时出现在下面。')
     : phase === 'lvPlay' ? (isDescriber ? '打字即直播，不用提交；别把谜底写出来。' : '想到就直接抢答，越早分越高。')
@@ -1739,11 +1745,13 @@ export function livonymResultBoardMarkup(room, uid) {
   const history = room.history || room.rounds || [];
   const names = new Map(players.map((player) => [player.uid, player.name]));
   const nameOf = (id) => names.get(id) || '已离开的玩家';
+  const pictures = new Map(players.filter((player) => player.picture).map((player) => [player.uid, player.picture]));
+  const pictureOf = (id) => pictures.get(id) || '';
   const ranked = Object.entries(scores)
     .map(([id, score]) => ({ id, score }))
     .sort((a, b) => b.score - a.score || String(nameOf(a.id)).localeCompare(String(nameOf(b.id))));
   const rankCell = (index) => `<span class="livonym-result-rank${index < 3 ? ' is-medal' : ''}">${index + 1}</span>`;
-  const rows = ranked.map((row, index) => `<li class="livonym-result-row${livonymMedalClass(index + 1)}">${rankCell(index)}${playerIdentityMarkup(nameOf(row.id), { className: 'livonym-result-name', mine: row.id === uid })}<strong class="livonym-result-score">${row.score}</strong></li>`).join('');
+  const rows = ranked.map((row, index) => `<li class="livonym-result-row${livonymMedalClass(index + 1)}">${rankCell(index)}${playerIdentityMarkup(nameOf(row.id), { className: 'livonym-result-name', mine: row.id === uid, picture: pictureOf(row.id) })}<strong class="livonym-result-score">${row.score}</strong></li>`).join('');
 
   const guessTotals = {}, describeTotals = {};
   let fastest = null;
@@ -1767,7 +1775,7 @@ export function livonymResultBoardMarkup(room, uid) {
   if (fastest) badges.push([{ key: 'fastest', glyph: 'zap', label: '神猜', id: fastest.id }, `${(fastest.atMs / 1000).toFixed(1)} 秒`]);
 
   return `<section class="surface-block livonym-result-board"><div class="section-heading"><h2>${icon('sparkles')}<span>总分</span></h2></div><ol class="livonym-result-list">${rows}</ol>
-    ${badges.length ? `<ul class="livonym-badges">${badges.map(([badge, value]) => `<li class="livonym-badge-row is-award-${badge.key}"><span class="livonym-badge-title">${icon(badge.glyph, 'livonym-badge-icon')}<span>${badge.label}</span></span>${playerIdentityMarkup(nameOf(badge.id), { className: 'livonym-badge-name', mine: badge.id === uid })}<strong class="livonym-badge-value">${escapeHtml(value)}</strong></li>`).join('')}</ul>` : ''}
+    ${badges.length ? `<ul class="livonym-badges">${badges.map(([badge, value]) => `<li class="livonym-badge-row is-award-${badge.key}"><span class="livonym-badge-title">${icon(badge.glyph, 'livonym-badge-icon')}<span>${badge.label}</span></span>${playerIdentityMarkup(nameOf(badge.id), { className: 'livonym-badge-name', mine: badge.id === uid, picture: pictureOf(badge.id) })}<strong class="livonym-badge-value">${escapeHtml(value)}</strong></li>`).join('')}</ul>` : ''}
   </section>`;
 }
 
@@ -1792,12 +1800,14 @@ function livonymReviewRounds(room) {
   const players = room.resultPlayers || room.players || [];
   const names = new Map(players.map((player) => [player.uid, player.name]));
   const nameOf = (id) => names.get(id) || '已离开的玩家';
+  const pictures = new Map(players.filter((player) => player.picture).map((player) => [player.uid, player.picture]));
+  const pictureOf = (id) => pictures.get(id) || '';
   const seated = players.map((player) => player.uid);
   const totals = {};
   return (room.history || []).map((record, index) => {
     const details = record.modeDetails || {};
     for (const [id, value] of Object.entries(details.points || {})) totals[id] = (totals[id] || 0) + value;
-    return { n: record.n ?? index + 1, details, totals: { ...totals }, ids: [...new Set([...seated, ...Object.keys(totals)])], nameOf };
+    return { n: record.n ?? index + 1, details, totals: { ...totals }, ids: [...new Set([...seated, ...Object.keys(totals)])], nameOf, pictureOf };
   });
 }
 
@@ -1805,7 +1815,7 @@ export function livonymReviewMarkup(room, uid) {
   const rounds = livonymReviewRounds(room);
   if (!rounds.length) return '<p class="path-empty">这一局没有打完的棒。</p>';
   // 一棒一页，横向 scroll-snap 翻页；翻页器在页上方，与主页介绍那一套相同。
-  const pages = rounds.map(({ n, details, totals, ids, nameOf }) => `<div class="livonym-review-page" data-round="${escapeHtml(n)}" role="group" aria-label="第 ${escapeHtml(n)} 棒"><div class="livonym-review-secret" aria-label="秘密词"><p class="livonym-secret">${escapeHtml(details.secret || '----')}</p></div>${livonymReviewDescribeMarkup(details)}${livonymScoreCardMarkup({ details, rows: livonymScoreRowsMarkup({ ids, totals, details, uid, nameOf, review: true, roundKey: String(n) }) })}</div>`).join('');
+  const pages = rounds.map(({ n, details, totals, ids, nameOf, pictureOf }) => `<div class="livonym-review-page" data-round="${escapeHtml(n)}" role="group" aria-label="第 ${escapeHtml(n)} 棒"><div class="livonym-review-secret" aria-label="秘密词"><p class="livonym-secret">${escapeHtml(details.secret || '----')}</p></div>${livonymReviewDescribeMarkup(details)}${livonymScoreCardMarkup({ details, rows: livonymScoreRowsMarkup({ ids, totals, details, uid, nameOf, pictureOf, review: true, roundKey: String(n) }) })}</div>`).join('');
   const pager = rounds.length > 1
     ? `<nav class="livonym-review-pagination" aria-label="逐棒回顾翻页">
         <button type="button" data-review-step="-1" aria-label="上一棒" disabled>${icon('arrow-left')}</button>

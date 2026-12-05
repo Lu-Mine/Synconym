@@ -74,6 +74,17 @@ test('同场景分支覆盖投票、准备和结算；实际页面不使用 inne
   assert.match(source, /dataset\.round === String\(state\.room\.round\)/);
 });
 
+test('补丁刷新头像的照片地址，但不动已填好的 src 与渲染缓存', () => {
+  const avatar = el('IMG', { class: 'avatar', 'data-avatar-name': '甲', src: 'data:image/png;base64,letter', 'data-rendered-name': '甲|' });
+  const root = el('DIV', {}, [avatar]);
+  const picture = 'https://id.xlumi.cn/api/avatars/u_0123456789abcdef';
+  patchChildren(root, el('DIV', {}, [el('IMG', { class: 'avatar', 'data-avatar-name': '甲', 'data-avatar-picture': picture })]));
+  assert.equal(avatar.getAttribute('data-avatar-picture'), picture);
+  // src 与 renderedName 归 hydrateAvatars 管：补丁不重建节点，也不清掉现成的图。
+  assert.equal(avatar.getAttribute('src'), 'data:image/png;base64,letter');
+  assert.equal(avatar.getAttribute('data-rendered-name'), '甲|');
+});
+
 test('同场景更新保留过场完成标记，不重新播放整页入场动画', () => {
   const page = el('DIV', { class: 'page vt-managed' });
   page.classList = { contains: (name) => page.getAttribute('class').split(' ').includes(name) };

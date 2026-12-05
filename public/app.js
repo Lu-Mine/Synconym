@@ -881,7 +881,7 @@ function renderDanmuItem(message) {
   item.style.setProperty('--track', danmuTrackIndex);
   if (message.name) {
     const author = document.createElement('span');
-    author.innerHTML = playerIdentityMarkup(message.name, { className: 'livonym-danmu-author' });
+    author.innerHTML = playerIdentityMarkup(message.name, { className: 'livonym-danmu-author', picture: message.picture });
     const identity = author.firstElementChild;
     if (identity) item.appendChild(identity);
     const sep = document.createElement('span');
@@ -1478,9 +1478,12 @@ function patchHeaderDOM(inRoom) {
     const name = headerUser.querySelector('#header-user-name');
     if (avatar) {
       const userName = user?.name || '';
+      const picture = user?.picture || '';
       const details = avatarDetails(userName);
-      if (avatar.dataset.avatarName !== userName) {
+      if (avatar.dataset.avatarName !== userName || (avatar.dataset.avatarPicture || '') !== picture) {
         avatar.dataset.avatarName = userName;
+        if (picture) avatar.dataset.avatarPicture = picture;
+        else delete avatar.dataset.avatarPicture;
         avatar.removeAttribute('data-rendered-name');
       }
       avatar.dataset.avatarTone = String(details.tone);
@@ -1505,10 +1508,12 @@ function syncSpectateChrome() {
   if (!bar) return;
   if (spectatedPlayer) {
     const target = bar.querySelector('#header-spectate-target');
-    if (target && (target.dataset.uid !== spectatedPlayer.uid || target.dataset.name !== spectatedPlayer.name)) {
+    if (target && (target.dataset.uid !== spectatedPlayer.uid || target.dataset.name !== spectatedPlayer.name
+      || (target.dataset.picture || '') !== (spectatedPlayer.picture || ''))) {
       target.dataset.uid = spectatedPlayer.uid;
       target.dataset.name = spectatedPlayer.name;
-      target.innerHTML = playerIdentityMarkup(spectatedPlayer.name, { className: 'header-spectate-player' });
+      target.dataset.picture = spectatedPlayer.picture || '';
+      target.innerHTML = playerIdentityMarkup(spectatedPlayer.name, { className: 'header-spectate-player', picture: spectatedPlayer.picture });
       hydrateAvatars(bar);
     }
     bar.setAttribute('aria-hidden', 'false');

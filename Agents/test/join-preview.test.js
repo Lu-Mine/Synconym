@@ -21,12 +21,14 @@ function setup(value, response, initialDataset = {}) {
 }
 
 test('房间预览有效时显示房号、模式与房主，尚未加入，且仅狂意模式写入 data-room-mode', async () => {
-  const host = { uid: 'HOST', name: '<房主>', seat: 0, connected: true };
+  const host = { uid: 'HOST', name: '<房主>', picture: 'https://id.xlumi.cn/api/avatars/u_0123456789abcdef', seat: 0, connected: true };
   const s = setup('http://example.com/?r=12345', { ok: true, json: async () => ({ host, mode: 'impostor' }) });
   await s.context.checkJoinInput(s.input, 1);
   assert.equal(s.number.textContent, '房号 12345');
   assert.match(s.host.innerHTML, /class="player status-host is-host/);
   assert.match(s.host.innerHTML, /&lt;房主&gt;/);
+  // 房主有照片时预览就用照片，没有照片才是字母。
+  assert.match(s.host.innerHTML, /data-avatar-picture="https:\/\/id\.xlumi\.cn\/api\/avatars\/u_0123456789abcdef"/);
   assert.match(s.context.app.querySelector('#join-room-mode').innerHTML, /思维卧底/);
   assert.equal(s.modal.dataset.roomMode, 'impostor');
   assert.equal(s.context.pendingJoin.code, '12345');

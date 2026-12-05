@@ -1619,6 +1619,13 @@ p {
   object-fit: contain;
 }
 
+/* 真实照片铺满同一块圆角方块；字母头像是一整张画布，继续用 contain。
+   背景色只在图片加载出来之前露出来，避免透明 PNG 让人以为是破图。 */
+.avatar[data-avatar-picture] {
+  object-fit: cover;
+  background: var(--bg-subtle);
+}
+
 .player-avatar-wrap {
   position: relative;
   flex-shrink: 0;
