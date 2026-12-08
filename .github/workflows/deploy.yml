@@ -52,6 +52,20 @@ jobs:
           chmod 600 ~/.ssh/synconym_deploy
           printf '%s\n' "$DEPLOY_HOST_KEY" > ~/.ssh/known_hosts
           trap 'rm -f ~/.ssh/synconym_deploy' EXIT
-          ssh_opts=(-i ~/.ssh/synconym_deploy -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=10)
-          rsync -az --delete --partial -e "ssh ${ssh_opts[*]}" "$RUNNER_TEMP/staging/" "$DEPLOY_USER@$DEPLOY_HOST:/www/wwwroot/synconym/staging/"
+          ssh_opts=(-i ~/.ssh/synconym_deploy -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=3)
+          ssh "${ssh_opts[@]}" "$DEPLOY_USER@$DEPLOY_HOST" "mkdir -p /www/wwwroot/synconym/staging"
+          synced=0
+          for attempt in 1 2 3; do
+            echo "Rsync attempt ${attempt}/3..."
+            if rsync -rlzc --delete --partial --timeout=60 --stats -e "ssh ${ssh_opts[*]}" "$RUNNER_TEMP/staging/" "$DEPLOY_USER@$DEPLOY_HOST:/www/wwwroot/synconym/staging/"; then
+              synced=1
+              break
+            fi
+            echo "Rsync attempt ${attempt} failed; retrying in 5s..." >&2
+            sleep 5
+          done
+          if [ "$synced" -ne 1 ]; then
+            echo "Rsync failed after 3 attempts" >&2
+            exit 1
+          fi
           ssh "${ssh_opts[@]}" "$DEPLOY_USER@$DEPLOY_HOST" "sudo /usr/local/bin/lumine-deploy synconym ${{ github.sha }} syn.service"
