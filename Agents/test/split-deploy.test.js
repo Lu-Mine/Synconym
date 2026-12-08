@@ -53,7 +53,7 @@ test('工作流符合 lumineecs 构建与 rsync 增量发布规范', () => {
   assert.match(workflow, /frontend-current\/assets\/\$GITHUB_SHA/);
   assert.match(workflow, /npm prune --omit=dev/);
   assert.match(workflow, /rm -rf node_modules\/\.bin/);
-  assert.match(workflow, /rsync -az --delete --partial/);
+  assert.match(workflow, /rsync -rlzc --delete --partial --timeout=60/);
   assert.match(workflow, /\/www\/wwwroot\/synconym\/staging\//);
   assert.match(workflow, /sudo \/usr\/local\/bin\/lumine-deploy synconym \$\{\{\s*github\.sha\s*\}\} syn\.service/);
   assert.match(workflow, /DEPLOY_HOST:\s*\$\{\{\s*secrets\.DEPLOY_HOST\s*\}\}/);
