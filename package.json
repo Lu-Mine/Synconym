@@ -21,8 +21,8 @@
     "ws": "^8.22.1"
   },
   "devDependencies": {
-    "@lumetry/motion-core": "^0.1.0",
-    "@lumetry/tokens": "^0.1.0",
+    "@lumetry/motion-core": "^0.1.2",
+    "@lumetry/tokens": "^0.1.2",
     "lucide-static": "^1.66.0"
   }
 }
