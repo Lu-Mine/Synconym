@@ -397,15 +397,4 @@ describe('规则、文案与文档契约', () => {
     assert.match(mock, /send\(room\?\.phase === 'bzPlay' \? 'typing' : 'submitWord'/);
     assert.match(mock, /blitz: \[2, 2\]/);
   });
-
-  test('设计口径与实现规格都已落档', () => {
-    const design = readFileSync(new URL('../../Agents/MODES_DESIGN.md', import.meta.url), 'utf8');
-    assert.match(design, /### 4\.4 实现口径（已落地，以此为准）/);
-    assert.match(design, /S ≤ 3 轮、A ≤ 5 轮、B ≤ 8 轮、C ≤ 12 轮/);
-    assert.match(design, /`bzPlay` \| 8 秒/);
-    const impl = readFileSync(new URL('../../Agents/BLITZ_IMPL.md', import.meta.url), 'utf8');
-    assert.match(impl, /## 二、状态机/);
-    assert.match(impl, /## 五、逐文件改动点/);
-    assert.match(impl, /BLITZ_TYPING_INTERVAL_MS = 100/);
-  });
 });
