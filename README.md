@@ -38,7 +38,6 @@ npm start        # 默认启动在 http://localhost:3000
 
 | 文档 | 内容 |
 |---|---|
-| [DEPLOY.md](DEPLOY.md) | Docker、systemd、Caddy/Nginx 反代、配置优先级与备份升级 |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | 贡献流程与 DCO 1.1（`git commit -s`）签名要求 |
-| [Agents/DESIGN.md](Agents/DESIGN.md) | 完整玩法规则、消息协议与视觉交互规范 |
+| [deploy/](deploy/) | Docker、systemd、Nginx/Caddy 反代与 aaPanel 配置示例 |
 | [LICENSE](LICENSE) · [NOTICE.md](NOTICE.md) | GNU AGPL-3.0-only 许可全文与第三方依赖声明（修改后对外提供服务须公开对应源码） |
