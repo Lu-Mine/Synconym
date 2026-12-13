@@ -1,7 +1,7 @@
-# 构建作业跑在 Luxor Agent Cloud 托管 Runner（Linux x64，镜像为 GitHub 官方 Ubuntu 24.04 runner）。
-# 计费 = 核数 × 分钟，构建类作业用 4c-8g（4 GiB 跑 next build 会 OOM）；纯部署作业保持 GitHub 托管。
-# 启用前须在 Luxor Console › Runners 确认 GitHub App 已授权本仓库；未授权时作业会一直排队，不会自动回退。
-# 回滚只需把 runs-on 改回 ubuntu-24.04 / ubuntu-latest。
+# 构建跑在 Luxor Agent Cloud 托管 Runner，rsync 部署留在 GitHub 托管（到 ECS 是延迟绑定路径，GitHub 实测更快）。
+# 计费 = 核数 × 分钟，构建用 4c-8g。
+# 启用前须在 Luxor Console › Runners 确认 GitHub App 已授权本仓库；未授权时构建作业会一直排队。
+# 回滚只需把 build 的 runs-on 改回 ubuntu-24.04。
 name: Deploy Synconym
 on:
   push:
@@ -13,7 +13,7 @@ concurrency:
   group: production-deploy
   cancel-in-progress: false
 jobs:
-  deploy:
+  build:
     if: github.ref == 'refs/heads/master'
     runs-on: luxor-ubuntu-medium-4c-8g
     timeout-minutes: 20
@@ -43,6 +43,24 @@ jobs:
           cp -a package.json package-lock.json server data public frontend-current node_modules "$staging/"
           printf '%s\n' "$GITHUB_SHA" > "$staging/.deployed-revision"
           chmod -R a+rX "$staging"
+      - name: Upload staging payload
+        uses: actions/upload-artifact@v4
+        with:
+          name: synconym-staging
+          path: ${{ runner.temp }}/staging/
+          retention-days: 3
+          compression-level: 0
+  deploy:
+    needs: build
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Download staging payload
+        uses: actions/download-artifact@v4
+        with:
+          name: synconym-staging
+          path: staging
       - name: Deploy to lumineecs
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
@@ -57,5 +75,6 @@ jobs:
           printf '%s\n' "$DEPLOY_HOST_KEY" > ~/.ssh/known_hosts
           trap 'rm -f ~/.ssh/synconym_deploy' EXIT
           ssh_opts=(-i ~/.ssh/synconym_deploy -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=10)
-          rsync -az --delete --partial -e "ssh ${ssh_opts[*]}" "$RUNNER_TEMP/staging/" "$DEPLOY_USER@$DEPLOY_HOST:/www/wwwroot/synconym/staging/"
+          ssh "${ssh_opts[@]}" "$DEPLOY_USER@$DEPLOY_HOST" "mkdir -p /www/wwwroot/synconym/staging"
+          rsync -az --delete --partial -e "ssh ${ssh_opts[*]}" "staging/" "$DEPLOY_USER@$DEPLOY_HOST:/www/wwwroot/synconym/staging/"
           ssh "${ssh_opts[@]}" "$DEPLOY_USER@$DEPLOY_HOST" "sudo /usr/local/bin/lumine-deploy synconym ${{ github.sha }} syn.service"
