@@ -1,9 +1,9 @@
-import { icon, livonymDemoMarkup, wordmarkArt } from './render.js';
+import { icon, blitzDemoMarkup, livonymDemoMarkup, wordmarkArt } from './render.js';
 
 // 这些玩法尚未接入服务端，页面只展示设计中的规则。
 const modes = [
   {
-    id: 'blitz', name: '极速闪电', english: 'Blitz', players: '2 人',
+    id: 'blitz', name: '极速闪电', english: 'Blitz', players: '2 人', ready: true,
     lead: '不要停，凭直觉想到一起。',
     description: '每轮输入 8 秒，揭晓 3 秒，随后自动开始下一轮。不用提交、准备或投票，只管打字，以尽可能短的时间写出完全一致的答案。'
   },
@@ -36,6 +36,21 @@ function resolveMode(modeId) {
 }
 
 function insaneConfigMarkup(modeId) {
+  if (modeId === 'blitz') {
+    // 极速闪电的节奏与人数是规则常量，卡片里只留一行只读说明和房间密码。
+    return `<div class="insane-room-config" data-insane-config="blitz">
+    <div class="setting-row">
+      <span class="setting-label">本局节奏</span>
+      <span class="setting-value blitz-rules-note"><span class="setting-value-text">固定 2 人 · 每轮写 8 秒 · 揭晓 3 秒 · 12 轮未相遇即断电</span></span>
+    </div>
+    <div class="setting-row password-setting-row">
+      <label class="setting-label" for="insane-password">房间密码</label>
+      <div class="password-input-wrap">
+        <input class="input code-input password-input" id="insane-password" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" spellcheck="false" placeholder="留空无密码，或 6 位数字密码">
+      </div>
+    </div>
+  </div>`;
+  }
   if (modeId !== 'livonym') return '';
   return `<div class="insane-room-config" data-insane-config="livonym">
     <div class="setting-row">
@@ -63,7 +78,7 @@ function insaneConfigMarkup(modeId) {
 }
 
 const MODE_DEMOS = {
-  blitz: () => '',
+  blitz: blitzDemoMarkup,
   livonym: livonymDemoMarkup,
   shiritori: () => '',
   impostor: () => '',

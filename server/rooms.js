@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { normalizeMatchFilter, DELETED_NAME } from './db.js';
+import { normalizeMatchFilter, DELETED_NAME, blitzSummary } from './db.js';
 import { preparePlan, prepareCanAdvance, DISCONNECT_WINDOW_MS, REMATCH_SECONDS } from './phase.js';
 import { markDisconnected, disconnectExpired, removePlayer } from './presence.js';
 import { createName } from './names.js';
@@ -11,6 +11,10 @@ import {
   LIVONYM_STREAM_INTERVAL_MS, LIVONYM_GUESS_COOLDOWN_MS, LIVONYM_COOLDOWN_DAYS,
   containsSecret, describerPoints, guessPoints, livonymDescriberUid, drawSecret
 } from './livonym.js';
+import {
+  BLITZ_LIMITS, BLITZ_PHASES, BLITZ_PLAY_SECONDS, BLITZ_REVEAL_SECONDS, BLITZ_MAX_ROUNDS, BLITZ_BLACKOUT,
+  BLITZ_TYPING_INTERVAL_MS, blitzGrade, blitzDurationMs, evaluateBlitzRound
+} from './blitz.js';
 
 const ROOM_IDLE_MS = 5 * 60 * 1000;
 const THEMES = JSON.parse(readFileSync(new URL('../data/themes.json', import.meta.url), 'utf8'));
@@ -234,19 +238,28 @@ export class RoomManager {
             disconnectedAt: connected ? null : disconnectedAt ?? null,
             reconnectDeadline: connected ? null : ['result', 'rematch'].includes(room.phase)
               ? room.rematchDeadline : disconnectedAt == null ? null : disconnectedAt + 90000,
-            typing: room.phase === 'writing' && !!draft && submittedWord === undefined,
+            typing: ['writing', 'bzPlay'].includes(room.phase) && !!draft && submittedWord === undefined,
             submitted: room.phase === 'writing' && submittedWord !== undefined,
             voted: room.phase === 'voting' && vote !== undefined,
             breakVoted: room.phase === 'breakVote' && breakVote !== undefined })),
-        words: room.phase === 'writing' || room.phase === 'lobby' ? null : room.currentRecord?.words ?? null,
-        marks: room.phase === 'writing' || room.phase === 'lobby' ? null : room.currentRecord?.marks ?? null,
+        words: ['writing', 'bzPlay', 'lobby'].includes(room.phase) ? null : room.currentRecord?.words ?? null,
+        marks: ['writing', 'bzPlay', 'lobby'].includes(room.phase) ? null : room.currentRecord?.marks ?? null,
         votes: room.phase === 'voting' ? null : room.currentRecord?.votes ?? null,
-        wordKeys: room.phase === 'writing' || room.phase === 'lobby' ? null : wordKeys(room.currentRecord),
+        wordKeys: ['writing', 'bzPlay', 'lobby'].includes(room.phase) ? null : wordKeys(room.currentRecord),
         outcome: room.outcome ?? null, history: room.history.map((record) => ({ ...record, wordKeys: wordKeys(record) })),
         resultPlayers: room.resultPlayers ?? null,
         rematchEligibleUids: room.rematchEligibleUids ?? [], rematchVotes: room.rematchVotes ?? {},
         rematchDeadline: room.rematchDeadline ?? null,
-        livonym: this.livonymView(room, connection.uid)
+        livonym: this.livonymView(room, connection.uid),
+        blitz: room.mode === 'blitz' && room.blitz ? {
+          blitzStartedAt: room.blitz.blitzStartedAt,
+          writeSeconds: BLITZ_PLAY_SECONDS,
+          revealSeconds: BLITZ_REVEAL_SECONDS,
+          maxRounds: BLITZ_MAX_ROUNDS,
+          durationMs: room.blitz.durationMs ?? null,
+          grade: room.blitz.grade ?? null,
+          blackout: Boolean(room.blitz.blackout)
+        } : null
       } : null,
       serverNow: Date.now()
     }));
@@ -493,7 +506,7 @@ export class RoomManager {
         return {
           id: match.id, roomCode: match.roomCode, mode: match.mode, outcome: match.outcome,
           totalRounds: match.totalRounds, convergedRound: match.convergedRound,
-          themeName, startedAt: match.startedAt,
+          themeName, startedAt: match.startedAt, ...(match.blitz ? { blitz: match.blitz } : {}),
           players: match.players.filter((player) => player.uid !== uid)
             .map((player) => ({ name: player.name, ...(player.picture ? { picture: player.picture } : {}), ...(player.deleted ? { deleted: true } : {}) })),
           ...(hits ? { hits } : {})
@@ -580,7 +593,7 @@ export class RoomManager {
       id: match.id, roomCode: match.roomCode, mode: match.mode, outcome: match.outcome,
       totalRounds: match.totalRounds, convergedRound: match.convergedRound,
       themeName: match.mode === 'theme' ? THEMES.find((theme) => theme.id === match.themeId)?.name ?? null : null,
-      startedAt: match.startedAt,
+      startedAt: match.startedAt, ...(match.blitz ? { blitz: match.blitz } : {}),
       players: match.players.filter((player) => player.uid !== connection.uid)
         .map((player) => ({ name: player.name, ...(player.picture ? { picture: player.picture } : {}), ...(player.deleted ? { deleted: true } : {}) }))
     }));
@@ -748,7 +761,7 @@ export class RoomManager {
 
   checkProgress(room) {
     const minPlayers = room.mode === 'livonym' ? LIVONYM_LIMITS.minPlayers : 2;
-    if (['countdown', 'writing', 'voting', 'prepare', 'breakVote', ...LIVONYM_PHASES].includes(room.phase)
+    if (['countdown', 'writing', 'voting', 'prepare', 'breakVote', ...LIVONYM_PHASES, ...BLITZ_PHASES].includes(room.phase)
       && room.players.length < minPlayers) {
       room.history = [];
       room.currentRecord = null;
@@ -772,6 +785,7 @@ export class RoomManager {
       }
       return;
     }
+    if (room.mode === 'blitz') return;
     if (room.phase === 'breakVote') {
       const yes = room.players.filter((p) => p.breakVote === true).length;
       const undecided = room.players.filter((p) => p.breakVote === undefined).length;
@@ -864,7 +878,7 @@ export class RoomManager {
     }
     for (const key of ['matchId', 'startedAt', 'endedAt', 'matchPlayers', 'resultPlayers', 'outcome',
       'currentRecord', 'persisted', 'rematchEligibleUids', 'rematchRosterUids', 'rematchVotes', 'rematchDeadline',
-      'livonym']) delete room[key];
+      'livonym', 'blitz']) delete room[key];
     room.history = []; room.round = 0; room.dropped = false;
     room.themeId = null; room.themeName = null;
     this.sortPlayers(room);
@@ -874,6 +888,7 @@ export class RoomManager {
       room.matchPlayers = room.players.map(({ uid, name, picture, seat }) => ({ uid, name, seat, ...(picture ? { picture } : {}) }));
       this.selectTheme(room);
       if (room.mode === 'livonym') this.startLivonym(room);
+      if (room.mode === 'blitz') this.startBlitz(room);
       this.setPhase(room, 'countdown', 5);
     } else this.setPhase(room, 'lobby', null);
     this.touch(room);
@@ -1130,12 +1145,95 @@ export class RoomManager {
     this.broadcast(room);
   }
 
+  // ── 极速闪电 ──
+
+  startBlitz(room) {
+    room.blitz = { blitzStartedAt: null, durationMs: null, grade: null, blackout: false };
+  }
+
+  startBlitzRound(room) {
+    if (!room.blitz) this.startBlitz(room);
+    room.round += 1;
+    room.currentRecord = null;
+    if (room.blitz.blitzStartedAt == null) room.blitz.blitzStartedAt = Date.now();
+    for (const player of room.players) {
+      player.draft = '';
+      player.ready = false;
+      delete player.submittedWord;
+      delete player.vote;
+      delete player.breakVote;
+    }
+    this.setPhase(room, 'bzPlay', BLITZ_PLAY_SECONDS);
+  }
+
+  revealBlitz(room) {
+    // 名单以开局快照为准：中途离开的玩家按掉线处理，不留出没有对手的「相遇」。
+    const participants = [...room.matchPlayers, ...room.players.filter((p) => !room.matchPlayers.some((item) => item.uid === p.uid))]
+      .map((participant) => room.players.find((player) => player.uid === participant.uid) ?? { uid: participant.uid, connected: false });
+    const { matched, record } = evaluateBlitzRound(room.round, participants);
+    room.currentRecord = record;
+    room.history.push(record);
+    if (matched) this.finishBlitz(room);
+    else this.setPhase(room, 'bzReveal', BLITZ_REVEAL_SECONDS);
+  }
+
+  finishBlitz(room) {
+    const endedAt = Date.now();
+    const blitz = room.blitz || (room.blitz = { blitzStartedAt: null, durationMs: null, grade: null, blackout: false });
+    const durationMs = blitzDurationMs(blitz.blitzStartedAt ?? room.startedAt, endedAt);
+    const grade = blitzGrade(room.history.length);
+    blitz.durationMs = durationMs;
+    blitz.grade = grade;
+    blitz.blackout = false;
+    const last = room.history.at(-1);
+    if (last) {
+      last.modeDetails = {
+        durationMs,
+        grade: grade?.tier ?? null,
+        label: grade?.label ?? null,
+        rounds: room.history.length,
+        blitzStartedAt: blitz.blitzStartedAt
+      };
+    }
+    room.outcome = 'exact';
+    this.settle(room);
+  }
+
+  // 12 轮仍未相遇：不再拖时间，当场断电结束，不产生评级。
+  blackoutBlitz(room) {
+    if (room.persisted) return;
+    const endedAt = Date.now();
+    const blitz = room.blitz || (room.blitz = { blitzStartedAt: null, durationMs: null, grade: null, blackout: false });
+    const durationMs = blitzDurationMs(blitz.blitzStartedAt ?? room.startedAt, endedAt);
+    blitz.durationMs = durationMs;
+    blitz.grade = { ...BLITZ_BLACKOUT };
+    blitz.blackout = true;
+    const last = room.history.at(-1);
+    if (last) {
+      last.modeDetails = {
+        durationMs,
+        grade: BLITZ_BLACKOUT.tier,
+        label: BLITZ_BLACKOUT.label,
+        rounds: room.history.length,
+        blackout: true,
+        blitzStartedAt: blitz.blitzStartedAt
+      };
+    }
+    room.outcome = 'none';
+    this.settle(room);
+  }
+
   advanceDeadline(room) {
     if (room.phase === 'countdown') {
       if (room.mode === 'livonym') this.startLivonymRound(room);
+      else if (room.mode === 'blitz') this.startBlitzRound(room);
       else this.startWriting(room);
     } else if (LIVONYM_PHASES.includes(room.phase)) this.advanceLivonym(room);
-    else if (room.phase === 'writing') this.reveal(room);
+    else if (room.phase === 'bzPlay') this.revealBlitz(room);
+    else if (room.phase === 'bzReveal') {
+      if (room.round >= BLITZ_MAX_ROUNDS) this.blackoutBlitz(room);
+      else this.startBlitzRound(room);
+    } else if (room.phase === 'writing') this.reveal(room);
     else if (room.phase === 'voting') this.finishVote(room);
     else if (room.phase === 'prepare') this.startWriting(room);
     else if (room.phase === 'breakVote') this.finishBreakVote(room, true);
@@ -1256,7 +1354,9 @@ export class RoomManager {
         connection.lastGuess = now;
       }
     } else {
-      if (typing ? now - connection.lastTyping < 300 : now - connection.lastWrite < 500) {
+      const currentRoom = connection.roomCode ? this.rooms.get(connection.roomCode) : null;
+      const typingInterval = currentRoom?.phase === 'bzPlay' ? BLITZ_TYPING_INTERVAL_MS : 300;
+      if (typing ? now - connection.lastTyping < typingInterval : now - connection.lastWrite < 500) {
         throw new Error('操作太频繁，请稍后再试');
       }
       if (typing) connection.lastTyping = now; else connection.lastWrite = now;
@@ -1348,7 +1448,7 @@ export class RoomManager {
       }
       case 'typing':
       case 'draft': {
-        if (current.phase !== 'writing' || player.submittedWord !== undefined) throw new Error('当前不能输入');
+        if (!['writing', 'bzPlay'].includes(current.phase) || player.submittedWord !== undefined) throw new Error('当前不能输入');
         const word = type === 'draft' ? message.text : message.word;
         if (typeof word !== 'string' || word.length > 1024) throw new Error('输入内容无效');
         player.draft = word;
@@ -1417,9 +1517,10 @@ export class RoomManager {
         if (current.hostUid !== connection.uid) throw new Error('只有房主可以开始');
         if (current.phase !== 'lobby') throw new Error('这局已经开始');
         const capacity = modeCapacity(current.mode);
-        const minPlayers = current.mode === 'livonym' ? LIVONYM_LIMITS.minPlayers : 2;
+        const minPlayers = current.mode === 'livonym' ? LIVONYM_LIMITS.minPlayers
+          : current.mode === 'blitz' ? BLITZ_LIMITS.minPlayers : 2;
         if (current.players.length < minPlayers || current.players.length > capacity) {
-          throw new Error(`需要 ${minPlayers} 到 ${capacity} 人才能开始`);
+          throw new Error(minPlayers === capacity ? `需要 ${minPlayers} 人才能开始` : `需要 ${minPlayers} 到 ${capacity} 人才能开始`);
         }
         if (current.players.some((item) => item.uid !== current.hostUid && (!item.ready || !item.connected))) {
           throw new Error('等所有在线玩家准备后才能开始');
@@ -1429,6 +1530,7 @@ export class RoomManager {
         current.matchPlayers = current.players.map(({ uid, name, picture, seat }) => ({ uid, name, seat, ...(picture ? { picture } : {}) }));
         this.selectTheme(current);
         if (current.mode === 'livonym') this.startLivonym(current);
+        if (current.mode === 'blitz') this.startBlitz(current);
         this.setPhase(current, 'countdown', 5);
         break;
       }
@@ -1537,6 +1639,10 @@ export function createMemoryDb() {
   const alive = (uid) => {
     const player = players.get(uid);
     return player && !player.deletedAt ? player : undefined;
+  };
+  const withBlitz = (view) => {
+    const blitz = blitzSummary(view, view.rounds?.at(-1)?.modeDetails);
+    return blitz ? { ...view, blitz } : view;
   };
   const membersOf = (match) => (match.players || []).map((player) => ({
     uid: player.uid, seat: player.seat, name: player.name,
@@ -1732,7 +1838,7 @@ export function createMemoryDb() {
         .filter((match) => hiddenFor(uid, match.id) && match.players.some((player) => player.uid === uid))
         .sort((a, b) => b.startedAt - a.startedAt || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0))
         .slice(offset, offset + limit)
-        .map((match) => ({ ...structuredClone(match), players: membersOf(match) }));
+        .map((match) => withBlitz({ ...structuredClone(match), players: membersOf(match) }));
     },
     // 注销只禁用：行都还在，只是不再可读。
     eraseIdentity(uid, now = Date.now()) {
@@ -1787,7 +1893,7 @@ export function createMemoryDb() {
     },
     getMatch(id) {
       const match = matches.get(id);
-      return match ? { ...structuredClone(match), players: membersOf(match) } : undefined;
+      return match ? withBlitz({ ...structuredClone(match), players: membersOf(match) }) : undefined;
     },
     listMatches: () => structuredClone([...matches.values()]),
     countMatchesFor: (uid, filter) => filteredMatches(uid, filter).length,
@@ -1795,7 +1901,7 @@ export function createMemoryDb() {
       return filteredMatches(uid, filter)
         .sort((a, b) => b.startedAt - a.startedAt || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0))
         .slice(offset, offset + limit)
-        .map((match) => ({ ...structuredClone(match), players: membersOf(match) }));
+        .map((match) => withBlitz({ ...structuredClone(match), players: membersOf(match) }));
     },
     close() {}
   };

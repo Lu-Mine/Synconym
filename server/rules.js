@@ -10,8 +10,11 @@ export const DEFAULT_SETTINGS = Object.freeze({
   describeSeconds: 45, roundsPerPlayer: 1
 });
 
-// 各模式的最大人数：即时竞猜一人出题、其余抢猜，需要更多座位。
-export const MODE_CAPACITY = Object.freeze({ free: 4, theme: 4, livonym: 8 });
+// 各模式的最大人数：即时竞猜一人出题、其余抢猜，需要更多座位；极速闪电固定双人。
+export const MODE_CAPACITY = Object.freeze({ free: 4, theme: 4, livonym: 8, blitz: 2 });
+
+// 极速闪电的轮次上限是规则常量而不是可调设置：打满即断电结束。
+export const BLITZ_MAX_ROUNDS = 12;
 
 export function modeCapacity(mode) {
   return MODE_CAPACITY[mode] ?? MODE_CAPACITY.free;
@@ -43,8 +46,9 @@ export function validateSettings(settings) {
   const prepareSeconds = numeric('prepareSeconds');
   const describeSeconds = numeric('describeSeconds');
   const roundsPerPlayer = numeric('roundsPerPlayer');
-  if (!['free', 'theme', 'livonym'].includes(raw.mode)) throw new Error('房间模式无效');
-  if (!Number.isInteger(maxRounds) || maxRounds < 4 || maxRounds > 20) {
+  if (!['free', 'theme', 'livonym', 'blitz'].includes(raw.mode)) throw new Error('房间模式无效');
+  const isBlitz = raw.mode === 'blitz';
+  if (!isBlitz && (!Number.isInteger(maxRounds) || maxRounds < 4 || maxRounds > 20)) {
     throw new Error('轮次上限须为 4 到 20 的整数');
   }
   if (!durations.includes(writeSeconds) || !durations.includes(prepareSeconds)) {
@@ -53,17 +57,23 @@ export function validateSettings(settings) {
   // 即时竞猜用描述时限与每人轮数；其余模式只保留字段，不参与流程。
   if (!describeDurations.includes(describeSeconds)) throw new Error('时限设置无效');
   if (!roundsPerPlayerOptions.includes(roundsPerPlayer)) throw new Error('轮数设置无效');
-  if (typeof raw.banRepeat !== 'boolean') throw new Error('重复词设置无效');
+  if (!isBlitz && typeof raw.banRepeat !== 'boolean') throw new Error('重复词设置无效');
   const passwordEnabled = raw.passwordEnabled ?? false;
   if (typeof passwordEnabled !== 'boolean') throw new Error('密码设置无效');
   if (passwordEnabled && (typeof raw.password !== 'string' || !/^[0-9]{6}$/.test(raw.password))) {
     throw new Error('请输入 6 位数字密码');
   }
   return {
-    mode: raw.mode, maxRounds, writeSeconds,
-    prepareSeconds, banRepeat: raw.banRepeat,
-    describeSeconds, roundsPerPlayer,
-    passwordEnabled, password: passwordEnabled ? raw.password : ''
+    mode: raw.mode,
+    maxRounds: isBlitz ? BLITZ_MAX_ROUNDS : maxRounds,
+    writeSeconds,
+    prepareSeconds,
+    banRepeat: isBlitz ? false : raw.banRepeat,
+    describeSeconds,
+    roundsPerPlayer,
+    passwordEnabled,
+    password: passwordEnabled ? raw.password : '',
+    ...(isBlitz ? { themeId: null } : {})
   };
 }
 

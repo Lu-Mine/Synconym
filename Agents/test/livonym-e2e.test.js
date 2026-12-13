@@ -1109,7 +1109,7 @@ describe('Tier 1: Feature Coverage (AC-1 to AC-12, F1-F25)', () => {
       const html = profileMatchMarkup(match);
       assert.match(html, /<span>共 4 棒<\/span>/);
       assert.doesNotMatch(html, /即时竞猜 ·/);
-      assert.match(html, /class="profile-match-meta"[\s\S]*?profile-match-livonym-tag/);
+      assert.match(html, /class="profile-match-meta"[\s\S]*?profile-match-mode-tag/);
     });
   });
 
@@ -1127,9 +1127,12 @@ describe('Tier 1: Feature Coverage (AC-1 to AC-12, F1-F25)', () => {
       ];
       const resultHtml = livonymResultMarkup(state);
       const scoreHtml = livonymMarkup({ ...state, room: { ...state.room, phase: 'lvScore' } });
-      // Both should sort identically
-      const resultFirst = resultHtml.indexOf('张三') < resultHtml.indexOf('李四');
-      const scoreFirst = scoreHtml.indexOf('张三') < scoreHtml.indexOf('李四');
+      // 结算页标题也会按席位点名，必须只看排行榜内部的先后，不能拿整页第一次出现的位置比较。
+      const resultList = resultHtml.match(/<ol class="livonym-result-list">([\s\S]*?)<\/ol>/)?.[1] ?? '';
+      const scoreList = scoreHtml.match(/<ul[^>]*class="livonym-score-list"[^>]*>([\s\S]*?)<\/ul>/)?.[1] ?? '';
+      assert.ok(resultList && scoreList, 'both rankings should render');
+      const resultFirst = resultList.indexOf('张三') < resultList.indexOf('李四');
+      const scoreFirst = scoreList.indexOf('张三') < scoreList.indexOf('李四');
       assert.equal(scoreFirst, resultFirst, 'Tie-break sorting between lvScore and resultMarkup must be identical');
     });
 

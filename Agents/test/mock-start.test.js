@@ -140,6 +140,42 @@ test('控制栏在竞猜阶段可推进阶段并驱动模拟玩家描述与猜�
   assert.equal(node('#advance').disabled, true);
 });
 
+test('控制栏在极速闪电阶段可推进 181/182 并为模拟玩家写入草稿', () => {
+  const fixture = panelFixture();
+  const room = lobbyRoom('blitz', 1);
+  pushRoom(fixture, room);
+  const { node, sent } = fixture;
+  assert.equal(node('#add').disabled, false);
+  assert.equal(node('#start').disabled, true, '极速闪电需要 2 人才能开始');
+
+  room.players.push({ uid: 'bot1', mockBot: true, connected: true, ready: true });
+  pushRoom(fixture, room);
+  assert.equal(node('#add').disabled, true, '极速闪电固定 2 人上限');
+  assert.equal(node('#start').disabled, false);
+
+  Object.assign(room, { phase: 'bzPlay', phaseDeadline: 2345, mockCanForward: false });
+  pushRoom(fixture, room);
+  assert.equal(node('#stage-no').textContent, '181');
+  assert.equal(node('#status').textContent, '房间 12345 · 极速输入');
+  assert.equal(node('#advance').disabled, false);
+  assert.equal(node('#word').disabled, false);
+  assert.equal(node('#submitWord').disabled, false);
+  assert.equal(node('#submitWord').textContent, '写入草稿');
+  node('#word').value = '闪电';
+  node('#submitWord').handlers.click();
+  assert.equal(sent.at(-1).action, 'typing');
+  assert.equal(sent.at(-1).word, '闪电');
+
+  Object.assign(room, { phase: 'bzReveal', phaseDeadline: 3456, mockCanForward: false });
+  pushRoom(fixture, room);
+  assert.equal(node('#stage-no').textContent, '182');
+  assert.equal(node('#status').textContent, '房间 12345 · 极速揭晓');
+  assert.equal(node('#advance').disabled, false);
+  assert.equal(node('#word').disabled, true);
+  assert.equal(node('#submitWord').disabled, true);
+  assert.equal(node('#submitWord').textContent, '提交词');
+});
+
 for (const botHost of [false, true]) test(`控制栏开局使用实际房主（机器人房主=${botHost}），仍校验准备`, t => {
   const db = createDatabase(':memory:');
   const manager = new RoomManager({ db });
