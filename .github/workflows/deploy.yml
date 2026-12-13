@@ -1,3 +1,7 @@
+# 构建作业跑在 Luxor Agent Cloud 托管 Runner（Linux x64，镜像为 GitHub 官方 Ubuntu 24.04 runner）。
+# 计费 = 核数 × 分钟，构建类作业用 4c-8g（4 GiB 跑 next build 会 OOM）；纯部署作业保持 GitHub 托管。
+# 启用前须在 Luxor Console › Runners 确认 GitHub App 已授权本仓库；未授权时作业会一直排队，不会自动回退。
+# 回滚只需把 runs-on 改回 ubuntu-24.04 / ubuntu-latest。
 name: Deploy Synconym
 on:
   push:
@@ -11,7 +15,7 @@ concurrency:
 jobs:
   deploy:
     if: github.ref == 'refs/heads/master'
-    runs-on: ubuntu-24.04
+    runs-on: luxor-ubuntu-medium-4c-8g
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
