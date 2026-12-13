@@ -45,7 +45,7 @@ test('部署脚本与工作流具有合法 Bash 语法，source 无副作用', s
 });
 
 test('工作流符合 lumineecs 构建与 rsync 增量发布规范', () => {
-  assert.match(workflow, /runs-on:\s*ubuntu-24\.04/);
+  assert.match(workflow, /runs-on:\s*(ubuntu-24\.04|luxor-ubuntu-medium-4c-8g)/);
   assert.match(workflow, /node-version:\s*'?20'?/);
   assert.match(workflow, /npm ci --registry=https:\/\/registry\.npmjs\.org/);
   assert.match(workflow, /npm test/);
