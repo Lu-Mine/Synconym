@@ -6445,9 +6445,10 @@ body:has(.match-detail-page[data-insane]) .livonym-secret {
 
 /* ── 极速闪电（Blitz） ── */
 
-/* 大厅规则行：只读一行，长句自动换行不顶破设置列。 */
+/* 大厅规则行：标签不折行，长句只在值列里自动换行，不顶破设置列。 */
 .setting-row-rules { align-items: flex-start; }
-.blitz-rules-note { max-width: 100%; text-align: right; line-height: 1.45; }
+.setting-row-rules .setting-label { flex: 0 0 auto; white-space: nowrap; }
+.setting-row-rules .blitz-rules-note { flex: 1 1 auto; min-width: 0; max-width: 100%; text-align: right; line-height: 1.45; }
 .blitz-rules-note .setting-value-text { white-space: normal; overflow-wrap: anywhere; }
 
 /* 局内：舞台顶部 8 秒进度条，随倒计时按住比例收缩。 */

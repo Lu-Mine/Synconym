@@ -1,6 +1,6 @@
 import { icon, blitzDemoMarkup, livonymDemoMarkup, wordmarkArt } from './render.js';
 
-// 这些玩法尚未接入服务端，页面只展示设计中的规则。
+// 已接入服务端的玩法可直接建房，其余只展示设计中的规则。
 const modes = [
   {
     id: 'blitz', name: '极速闪电', english: 'Blitz', players: '2 人', ready: true,
