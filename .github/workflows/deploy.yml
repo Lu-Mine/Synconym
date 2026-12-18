@@ -2,7 +2,7 @@
 # 计费 = 核数 × 分钟，构建用 4c-8g。
 # 启用前须在 Luxor Console › Runners 确认 GitHub App 已授权本仓库；未授权时构建作业会一直排队。
 # 回滚只需把 build 的 runs-on 改回 ubuntu-24.04。
-name: Deploy Synconym
+name: Verify and deploy Synconym
 on:
   push:
     branches: [master]
@@ -10,7 +10,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: production-deploy
+  group: production-deploy-${{ github.event_name }}
   cancel-in-progress: false
 jobs:
   build:
@@ -26,6 +26,7 @@ jobs:
       - run: npm ci --registry=https://registry.npmjs.org --replace-registry-host=always
       - run: npm test
       - name: Build frontend and prune production dependencies
+        if: github.event_name == 'workflow_dispatch'
         env:
           ICP_BEIAN: ${{ vars.ICP_BEIAN }}
         run: |
@@ -44,6 +45,7 @@ jobs:
           printf '%s\n' "$GITHUB_SHA" > "$staging/.deployed-revision"
           chmod -R a+rX "$staging"
       - name: Upload staging payload
+        if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4
         with:
           name: synconym-staging
@@ -53,7 +55,7 @@ jobs:
           include-hidden-files: true
   deploy:
     needs: build
-    if: github.ref == 'refs/heads/master'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
